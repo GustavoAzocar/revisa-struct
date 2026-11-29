@@ -10,6 +10,7 @@ import {
   defaultStyle,
   validStyle,
 } from "./review.js";
+import { filterFindings, findingAuthors, findingLocation } from "./finding-list.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
 import { placeModel } from "./library.js";
@@ -27,6 +28,7 @@ let doc,
   dirty = false,
   sourcePath,
   version = 0,
+  findingFocus,
   drawing,
   drawingTarget,
   placement,
@@ -110,16 +112,80 @@ function selectFinding(finding) {
   refreshFindingMarks();
   list();
 }
+function readFindingFilters() {
+  const author = $("finding-author").value;
+  const page = $("finding-page");
+  const status = $("filter").value;
+  return {
+    query: $("finding-search").value,
+    author: author ? author.slice(1) : null,
+    page: page.value ? page.valueAsNumber : null,
+    status: status === "Todas" ? null : status,
+    sort: $("finding-sort").value,
+  };
+}
+
+function resetFindingFilters() {
+  for (const id of ["finding-search", "finding-page", "finding-author"]) $(id).value = "";
+  $("filter").value = "Todas";
+}
+
+function refreshFindingAuthors() {
+  const select = $("finding-author");
+  const previous = select.value;
+  const options = findingAuthors(review.findings).map(
+    (name) => new Option(name || "Sem autor", "=" + name),
+  );
+  // Preserve the selected filter if edits remove its last matching author.
+  if (previous && !options.some(({ value }) => value === previous)) {
+    options.push(new Option(previous.slice(1) || "Sem autor", previous));
+  }
+  select.replaceChildren(new Option("Todos", ""), ...options);
+  select.value = previous;
+}
+
+function navigateToFinding(finding, requestedPage) {
+  const location = findingLocation(finding, review.marks, requestedPage ?? finding.page);
+  findingFocus = { id: finding.id, ...location };
+  selectFinding(finding);
+  show(location.page);
+}
+
+function applyFindingFocus() {
+  const focus = findingFocus;
+  findingFocus = null;
+  if (!focus || focus.id !== selected) return;
+  const area = $("scroll");
+  if (!focus.point) {
+    area.scrollTo({ left: 0, top: 0 });
+    return;
+  }
+  const [x, y] = focus.point;
+  const viewport = area.getBoundingClientRect();
+  const paper = $("paper").getBoundingClientRect();
+  area.scrollTo({
+    left: area.scrollLeft + paper.left - viewport.left + width * x - area.clientWidth / 2,
+    top: area.scrollTop + paper.top - viewport.top + height * y - area.clientHeight / 2,
+  });
+}
+
 function list() {
-  const filter = $("filter").value;
-  const findings = review.findings.filter(
-    (finding) => filter === "Todas" || finding.status === filter,
+  refreshFindingAuthors();
+  const filters = readFindingFilters();
+  const findings = filterFindings(review.findings, review.marks, filters);
+  const total = review.findings.length;
+  const noun = total === 1 ? "apontamento" : "apontamentos";
+  $("finding-count").textContent = findings.length + " de " + total + " " + noun;
+  $("clear-finding-filters").disabled = !(
+    filters.query || filters.author !== null || filters.page !== null || filters.status !== null
   );
   $("list").replaceChildren();
   $("undo").disabled = history.length === 0;
   if (!findings.length) {
     const p = document.createElement("p");
-    p.textContent = "Nenhum apontamento nesta lista.";
+    p.textContent = total
+      ? "Nenhum apontamento corresponde aos filtros."
+      : "Nenhum apontamento nesta revisão.";
     $("list").append(p);
   }
   for (const finding of findings) {
@@ -127,21 +193,13 @@ function list() {
     b.textContent =
       ref(finding.id) +
       " · p. " +
-      finding.page +
+      (filters.page ?? finding.page) +
       " · " +
       finding.status +
       (finding.comment ? " — " + finding.comment.slice(0, 80) : "");
     b.classList.toggle("active", finding.id === selected);
-    b.onclick = async () => {
-      selectFinding(finding);
-      await show(finding.page);
-      const [x, y] = primaryMark(finding)?.points[0] ?? [0, 0],
-        area = $("scroll");
-      area.scrollTo({
-        left: width * x - area.clientWidth / 2,
-        top: height * y - area.clientHeight / 2,
-      });
-    };
+    b.setAttribute("aria-pressed", String(finding.id === selected));
+    b.onclick = () => navigateToFinding(finding, filters.page);
     $("list").append(b);
   }
 }
@@ -174,6 +232,7 @@ async function show(n) {
   drawing = null;
   placementPreview = null;
   pageNo = Math.min(Math.max(1, Math.round(Number(n) || 1)), doc.numPages);
+  if (findingFocus?.page !== pageNo) findingFocus = null;
   refreshFindingMarks();
   $("page").value = pageNo;
   $("prev").disabled = pageNo <= 1;
@@ -210,6 +269,7 @@ async function show(n) {
     layer.height = c.height;
     refreshMarks();
     ready = true;
+    applyFindingFocus();
     document.querySelector(".textLayer")?.remove();
     const text = document.createElement("div");
     text.className = "textLayer";
@@ -263,7 +323,9 @@ async function load(input) {
   history = [];
   dirty = false;
   drawing = null;
-  $("filter").value = "Todas";
+  findingFocus = null;
+  resetFindingFilters();
+  $("finding-page").max = doc.numPages;
   $("mark-target").value = "new";
   setTool("Ler");
   $("name").textContent = review.name;
@@ -423,7 +485,6 @@ function commitMarks(marks, target, fields = {}) {
     const finding = appendMarks(review, pageNo, marks, target, fields);
     remember(before);
     changed();
-    if (finding) $("filter").value = "Todas";
     selectFinding(finding);
     if (target === "new") $("comment").focus();
     refreshMarks();
@@ -516,7 +577,13 @@ for (const key of ["author", "comment", "reply", "status"]) {
     }
   };
 }
-$("filter").onchange = () => selectFinding(null);
+for (const id of ["finding-search", "finding-page"]) $(id).oninput = list;
+for (const id of ["finding-author", "filter", "finding-sort"]) $(id).onchange = list;
+$("clear-finding-filters").onclick = () => {
+  resetFindingFilters();
+  list();
+  $("finding-search").focus();
+};
 $("delete").onclick = () => {
   if (selected === null) return;
   remember();
