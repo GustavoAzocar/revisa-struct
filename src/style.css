@@ -476,3 +476,24 @@ body.busy main {
 #scroll.pan-active #paper * {
   cursor: grabbing;
 }
+
+#query {
+  width: min(100%, 190px);
+}
+#find-status {
+  color: #524b42;
+  font-size: .84rem;
+}
+#find-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+#find-overlay span {
+  position: absolute;
+  background: #ffe46a7a;
+  border: 1px solid #b35b00;
+  border-radius: 2px;
+}

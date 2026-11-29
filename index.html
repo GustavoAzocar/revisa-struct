@@ -115,7 +115,10 @@
             aria-label="Buscar no PDF"
             id="query"
             placeholder="Buscar texto no PDF"
-          /><button id="find">Localizar página</button
+          /><button id="find">Buscar</button>
+          ><button id="find-prev" aria-label="Ocorrência anterior" disabled>‹</button>
+          ><button id="find-next" aria-label="Próxima ocorrência" disabled>›</button>
+          ><span id="find-status" role="status">Digite o texto a localizar.</span
           ><button id="compare">Comparar com outro PDF</button
           ><input type="file" accept=".pdf" hidden id="otherFile" />
         </div>
@@ -127,6 +130,7 @@
             <div id="scroll">
               <div id="paper">
                 <canvas id="pageCanvas"></canvas><canvas id="marks"></canvas>
+                <div id="find-overlay" aria-hidden="true"></div>
               </div>
             </div>
           </div>

@@ -12,6 +12,7 @@ import {
 } from "./review.js";
 import { createThumbnails } from "./thumbnails.js";
 import { anchoredScroll, clampZoom, connectViewport, viewScale } from "./viewport-controls.js";
+import { queryTerm, searchDocument } from "./text-search.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
 import { placeModel } from "./library.js";
@@ -214,6 +215,8 @@ async function show(n) {
   ready = false;
   drawing = null;
   placementPreview = null;
+  renderedText = null;
+  $("find-overlay").replaceChildren();
   pageNo = Math.min(Math.max(1, Math.round(Number(n) || 1)), doc.numPages);
   if (pendingZoom?.page !== pageNo) pendingZoom = null;
   thumbnails.setPage(pageNo);
@@ -269,11 +272,15 @@ async function show(n) {
     text.style.setProperty("--scale-round-x", "1px");
     text.style.setProperty("--scale-round-y", "1px");
     layer.before(text);
-    await new pdfjs.TextLayer({
+    const textLayer = new pdfjs.TextLayer({
       textContentSource: page.streamTextContent(),
       container: text,
       viewport: css,
-    }).render();
+    });
+    await textLayer.render();
+    if (token !== version) return;
+    renderedText = { page: pageNo, divs: textLayer.textDivs };
+    paintSearch();
   } catch (e) {
     if (token === version) message("Falha ao exibir página: " + e.message);
   }
@@ -304,8 +311,9 @@ async function load(input) {
     await next.destroy();
     throw Error("A revisão indica uma página que não existe no PDF.");
   }
+  clearSearch("Digite o texto a localizar.");
+  $("query").value = "";
   await closeComparison();
-  lastQuery = "";
   const old = doc;
   version++;
   doc = next;
@@ -698,31 +706,92 @@ $("otherFile").onchange = () =>
   });
 $("otherPage").onchange = () => run(drawComparison);
 $("closeCompare").onclick = () => run(closeComparison);
-let lastQuery = "";
-$("find").onclick = () =>
-  run(async () => {
-    const q = $("query").value.trim().toLocaleLowerCase();
-    if (!q) return;
-    for (let i = 0; i < doc.numPages; i++) {
-      const n =
-        ((pageNo - 1 + i + (lastQuery === q ? 1 : 0)) % doc.numPages) + 1;
-      const page = await doc.getPage(n),
-        content = await page.getTextContent();
-      if (
-        content.items
-          .map((item) => item.str || "")
-          .join(" ")
-          .toLocaleLowerCase()
-          .includes(q)
-      ) {
-        lastQuery = q;
-        await show(n);
-        message("Texto localizado na página " + n + ".");
-        return;
-      }
+let renderedText, searchTask, searchIndex = -1, revealResult;
+let searchResults = [];
+
+function searchStatus(text) {
+  $("find-status").textContent = text;
+  $("find-prev").disabled = $("find-next").disabled = !searchResults.length;
+}
+
+function clearSearch(status) {
+  searchTask?.abort();
+  searchTask = null;
+  searchResults = [];
+  searchIndex = -1;
+  revealResult = null;
+  $("find-overlay").replaceChildren();
+  searchStatus(status);
+}
+
+function paintSearch() {
+  const overlay = $("find-overlay");
+  overlay.replaceChildren();
+  const result = searchResults[searchIndex];
+  if (!result || result.page !== pageNo || renderedText?.page !== pageNo) return;
+  const paper = $("paper").getBoundingClientRect();
+  let first;
+  for (const { item, start, end } of result.segments) {
+    const text = renderedText.divs[item]?.firstChild;
+    if (!text || text.nodeType !== Node.TEXT_NODE || end > text.length) continue;
+    const range = document.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, end);
+    for (const box of range.getClientRects()) {
+      if (!box.width || !box.height) continue;
+      first ??= box;
+      const highlight = document.createElement("span");
+      Object.assign(highlight.style, {
+        left: box.left - paper.left + "px",
+        top: box.top - paper.top + "px",
+        width: box.width + "px",
+        height: box.height + "px",
+      });
+      overlay.append(highlight);
     }
-    message("Texto não encontrado no documento.");
+  }
+  if (revealResult !== result) return;
+  revealResult = null;
+  if (!first) return;
+  const area = viewerScroll.getBoundingClientRect();
+  viewerScroll.scrollTo({
+    left: viewerScroll.scrollLeft + (first.left + first.right - area.left - area.right) / 2,
+    top: viewerScroll.scrollTop + (first.top + first.bottom - area.top - area.bottom) / 2,
   });
-$("query").onkeydown = (e) => {
-  if (e.key === "Enter") $("find").click();
+}
+
+function jumpToResult(index) {
+  if (!searchResults.length) return;
+  searchIndex = (index + searchResults.length) % searchResults.length;
+  const result = searchResults[searchIndex];
+  revealResult = result;
+  searchStatus((searchIndex + 1) + " de " + searchResults.length + " · página " + result.page);
+  if (result.page === pageNo && renderedText?.page === pageNo) paintSearch();
+  else if (result.page !== pageNo || ready) show(result.page);
+}
+
+$("find").onclick = async () => {
+  if (!doc) return;
+  const term = queryTerm($("query").value);
+  clearSearch(term ? "Buscando no PDF…" : "Digite o texto a localizar.");
+  if (!term) return;
+  const task = new AbortController();
+  searchTask = task;
+  try {
+    const { results, hasText } = await searchDocument(doc, term, task.signal);
+    if (searchTask !== task) return;
+    searchResults = results;
+    if (results.length) jumpToResult(0);
+    else searchStatus(hasText ? "Nenhuma ocorrência." : "Este PDF não tem texto pesquisável.");
+  } catch (error) {
+    if (searchTask === task) searchStatus("Falha na busca: " + error.message);
+  } finally {
+    if (searchTask === task) searchTask = null;
+  }
 };
+$("query").oninput = () => clearSearch($("query").value.trim() ? "Pressione Enter para buscar." : "Digite o texto a localizar.");
+$("query").onkeydown = (event) => {
+  if (event.key === "Enter") $("find").click();
+};
+$("find-prev").onclick = () => jumpToResult(searchIndex - 1);
+$("find-next").onclick = () => jumpToResult(searchIndex + 1);
