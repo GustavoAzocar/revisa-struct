@@ -6,9 +6,14 @@ import {
   unpack,
   paint,
   createReview,
+  appendMarks,
+  defaultStyle,
+  validStyle,
 } from "./review.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
+import { placeModel } from "./library.js";
+import { connectLibrary } from "./library-panel.js";
 const pdfModule = "/vendor/pdfjs/pdf.min.mjs";
 const pdfjs = await import(/* @vite-ignore */ pdfModule);
 pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
@@ -23,6 +28,10 @@ let doc,
   sourcePath,
   version = 0,
   drawing,
+  drawingTarget,
+  placement,
+  placementPreview,
+  editingField,
   history = [],
   busy = false;
 let width = 0,
@@ -50,9 +59,12 @@ function changed() {
   dirty = true;
   $("name").textContent = review.name + " •";
 }
-function remember() {
+function snapshot() {
   const { findings, marks } = review;
-  history.push(structuredClone({ findings, marks }));
+  return structuredClone({ findings, marks });
+}
+function remember(state = snapshot()) {
+  history.push(state);
   if (history.length > 50) history.shift();
 }
 function primaryMark(finding) {
@@ -60,8 +72,33 @@ function primaryMark(finding) {
     (mark) => mark.findingId === finding.id && mark.page === finding.page,
   );
 }
+function currentMarks() {
+  if (selected === null) return [];
+  return review.marks.filter(
+    (mark) => mark.findingId === selected && mark.page === pageNo,
+  );
+}
+function refreshFindingMarks() {
+  const marks = currentMarks();
+  const select = $("finding-mark");
+  const previous = select.value;
+  select.replaceChildren(
+    ...marks.map((mark) => new Option(mark.kind + " · " + mark.id, mark.id)),
+  );
+  if (marks.some((mark) => String(mark.id) === previous))
+    select.value = previous;
+  $("finding-marks").hidden = !marks.length;
+}
 function selectFinding(finding) {
   selected = finding?.id ?? null;
+  editingField = null;
+  const target = $("mark-target").options[2];
+  target.textContent = finding
+    ? "Adicionar a " + ref(finding.id)
+    : "Apontamento selecionado";
+  target.disabled = !finding;
+  if (!finding && $("mark-target").value === "selected")
+    $("mark-target").value = "new";
   $("editor").hidden = !finding;
   if (finding) {
     const mark = primaryMark(finding);
@@ -70,6 +107,7 @@ function selectFinding(finding) {
     for (const key of ["author", "comment", "reply", "status"])
       $(key).value = finding[key];
   }
+  refreshFindingMarks();
   list();
 }
 function list() {
@@ -114,13 +152,29 @@ function refreshMarks() {
   for (const mark of review.marks)
     if (mark.page === pageNo) paint(ctx, mark, c.width, c.height);
   if (drawing) paint(ctx, drawing, c.width, c.height);
+  if (placementPreview) {
+    for (const mark of placementPreview) {
+      paint(
+        ctx,
+        {
+          ...mark,
+          findingId: review.lastFindingId + 1,
+          style: { ...mark.style, opacity: mark.style.opacity * 0.6 },
+        },
+        c.width,
+        c.height,
+      );
+    }
+  }
 }
 async function show(n) {
   if (!doc) return;
   const token = ++version;
   ready = false;
   drawing = null;
+  placementPreview = null;
   pageNo = Math.min(Math.max(1, Math.round(Number(n) || 1)), doc.numPages);
+  refreshFindingMarks();
   $("page").value = pageNo;
   $("prev").disabled = pageNo <= 1;
   $("next").disabled = pageNo >= doc.numPages;
@@ -210,8 +264,8 @@ async function load(input) {
   dirty = false;
   drawing = null;
   $("filter").value = "Todas";
-  $("tool").value = "Ler";
-  mode();
+  $("mark-target").value = "new";
+  setTool("Ler");
   $("name").textContent = review.name;
   $("total").textContent = "/ " + doc.numPages;
   $("page").max = doc.numPages;
@@ -239,17 +293,111 @@ $("prev").onclick = () => show(pageNo - 1);
 $("next").onclick = () => show(pageNo + 1);
 $("page").onchange = (e) => show(e.target.value);
 $("zoom").onchange = () => show(pageNo);
-let resizeTimer;
+let resizeTimer, lastScrollWidth;
 new ResizeObserver(() => {
+  const scrollWidth = $("scroll").clientWidth;
+  if (scrollWidth === lastScrollWidth) return;
+  lastScrollWidth = scrollWidth;
   clearTimeout(resizeTimer);
   if (doc && $("zoom").value === "fit")
     resizeTimer = setTimeout(() => show(pageNo), 120);
 }).observe($("scroll"));
 function mode() {
-  $("marks").style.pointerEvents = $("tool").value === "Ler" ? "none" : "auto";
+  const kind = $("tool").value;
+  const canDraw = kind !== "Ler" && !placement;
+  $("drawing-options").hidden = !canDraw;
+  $("placement-options").hidden = !placement;
+  $("mark-width-label").hidden = kind === "Destaque" || kind === "Nota";
+  $("callout-text-label").hidden = kind !== "Chamada";
+  $("apply-mark-style").disabled = !canDraw;
+  $("marks").style.pointerEvents = canDraw || placement ? "auto" : "none";
   $("marks").style.cursor = "crosshair";
 }
-$("tool").onchange = mode;
+function setTool(kind, style = defaultStyle(kind)) {
+  placement = placementPreview = drawing = null;
+  $("tool").value = kind;
+  $("mark-color").value = style.color.toLowerCase();
+  $("mark-width").value = style.width;
+  $("mark-opacity").value = Number((style.opacity * 100).toFixed(6));
+  $("callout-text").value = "";
+  mode();
+  if (review) refreshMarks();
+}
+$("tool").onchange = () => {
+  const kind = $("tool").value;
+  setTool(kind);
+  if (kind === "Chamada")
+    message("Arraste da ponta da seta até a posição da caixa.");
+};
+function currentTool() {
+  const kind = $("tool").value;
+  const style = {
+    color: $("mark-color").value,
+    width: $("mark-width").valueAsNumber,
+    opacity: $("mark-opacity").valueAsNumber / 100,
+  };
+  return kinds.includes(kind) && validStyle(style) ? { kind, style } : null;
+}
+function modelSource() {
+  if (!ready) return null;
+  const marks = currentMarks();
+  return marks.length ? { marks, size: { width, height } } : null;
+}
+const selectedMark = () =>
+  currentMarks().find((mark) => String(mark.id) === $("finding-mark").value);
+const library = connectLibrary({
+  canApply: () => !!doc,
+  tool: currentTool,
+  modelSource,
+  use(item) {
+    if (item.type === "preset") {
+      setTool(item.kind, item.style);
+      message(
+        "Estilo “" +
+          item.name +
+          "” aplicado à próxima " +
+          item.kind.toLowerCase() +
+          ".",
+      );
+      return;
+    }
+    setTool("Ler");
+    placement = item;
+    $("placement-name").textContent =
+      "Clique na página para posicionar “" + item.name + "”.";
+    message("A composição será criada como um novo apontamento.");
+    mode();
+  },
+});
+$("save-mark-style").onclick = () => {
+  const mark = selectedMark();
+  if (mark) library.capturePreset(mark);
+};
+$("apply-mark-style").onclick = () => {
+  const mark = selectedMark();
+  const tool = currentTool();
+  if (!mark || !tool) {
+    message(
+      "Escolha uma ferramenta e informe cor, espessura e opacidade válidas.",
+    );
+    return;
+  }
+  remember();
+  mark.style = tool.style;
+  changed();
+  list();
+  refreshMarks();
+};
+function cancelPlacement() {
+  if (!placement) return;
+  setTool("Ler");
+  message("Colocação cancelada.");
+}
+$("cancel-placement").onclick = cancelPlacement;
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !placement || $("tool-library").open) return;
+  cancelPlacement();
+});
 function point(e) {
   const r = $("marks").getBoundingClientRect(),
     clamp = (n) => Math.max(0, Math.min(1, n));
@@ -258,35 +406,92 @@ function point(e) {
     clamp((e.clientY - r.top) / r.height),
   ];
 }
+function calloutBox([x, y]) {
+  const unit = Math.min(width, height);
+  const w = (0.3 * unit) / width;
+  const h = (0.1 * unit) / height;
+  const left = Math.min(x, 1 - w);
+  const top = Math.min(y, 1 - h);
+  return [
+    [left, top],
+    [Math.min(1, left + w), Math.min(1, top + h)],
+  ];
+}
+function commitMarks(marks, target, fields = {}) {
+  try {
+    const before = snapshot();
+    const finding = appendMarks(review, pageNo, marks, target, fields);
+    remember(before);
+    changed();
+    if (finding) $("filter").value = "Todas";
+    selectFinding(finding);
+    if (target === "new") $("comment").focus();
+    refreshMarks();
+    return true;
+  } catch (error) {
+    message(error.message);
+    refreshMarks();
+    return false;
+  }
+}
 $("marks").onpointerdown = (e) => {
   if (!ready || e.button !== 0 || !e.isPrimary || drawing) return;
-  const id = review.lastMarkId + 1;
-  const findingId = review.lastFindingId + 1;
-  if (!Number.isSafeInteger(id) || !Number.isSafeInteger(findingId)) {
-    message(
-      "A revisão atingiu o limite de numeração de marcas ou apontamentos.",
-    );
+  const anchor = point(e);
+  if (placement) {
+    const marks = placeModel(placement, anchor, { width, height });
+    if (!marks) {
+      message("Mova a âncora para que todas as marcas caibam na folha.");
+      return;
+    }
+    const { name, comment } = placement;
+    if (commitMarks(marks, "new", { comment })) {
+      setTool("Ler");
+      message("Modelo “" + name + "” inserido em " + ref(selected) + ".");
+    }
     return;
   }
+  const tool = currentTool();
+  if (!tool) {
+    message("Informe cor, espessura e opacidade válidas.");
+    return;
+  }
+  const target = $("mark-target").value;
+  drawingTarget =
+    target === "free" ? null : target === "selected" ? selected : "new";
   drawing = {
-    id,
-    findingId,
-    page: pageNo,
-    kind: $("tool").value,
-    points: [point(e)],
+    ...tool,
+    findingId:
+      drawingTarget === "new" ? review.lastFindingId + 1 : drawingTarget,
+    points: [anchor],
   };
+  if (tool.kind === "Chamada") {
+    drawing.points.push(...calloutBox(anchor));
+    drawing.text = $("callout-text").value;
+  }
   e.target.setPointerCapture(e.pointerId);
   refreshMarks();
 };
 function move(e) {
-  if (!drawing || !e.isPrimary) return;
-  if (drawing.kind === "Caneta") drawing.points.push(point(e));
-  else if (drawing.kind !== "Nota") drawing.points[1] = point(e);
+  if (!ready || !e.isPrimary) return;
+  if (placement) {
+    placementPreview = placeModel(placement, point(e), { width, height });
+  } else if (drawing) {
+    const end = point(e);
+    if (drawing.kind === "Caneta") drawing.points.push(end);
+    else if (drawing.kind === "Chamada")
+      drawing.points.splice(1, 2, ...calloutBox(end));
+    else if (drawing.kind !== "Nota") drawing.points[1] = end;
+  } else return;
   refreshMarks();
 }
 $("marks").onpointermove = move;
+$("marks").onpointerleave = () => {
+  if (!placementPreview) return;
+  placementPreview = null;
+  refreshMarks();
+};
 $("marks").onpointercancel = () => {
-  drawing = null;
+  drawing = placementPreview = null;
   refreshMarks();
 };
 $("marks").onpointerup = (e) => {
@@ -294,32 +499,17 @@ $("marks").onpointerup = (e) => {
   move(e);
   const mark = drawing;
   drawing = null;
-  const finding = {
-    id: mark.findingId,
-    page: mark.page,
-    author: $("author").value,
-    comment: "",
-    reply: "",
-    status: "Aberto",
-  };
-  remember();
-  review.findings.push(finding);
-  review.marks.push(mark);
-  review.lastFindingId = finding.id;
-  review.lastMarkId = mark.id;
-  changed();
-  $("filter").value = "Todas";
-  selectFinding(finding);
-  refreshMarks();
-  $("comment").focus();
+  commitMarks([mark], drawingTarget, { author: $("author").value });
 };
 for (const key of ["author", "comment", "reply", "status"]) {
-  $(key).onfocus = () => {
-    if (selected) remember();
+  $(key).onfocus = $(key).onblur = () => {
+    editingField = null;
   };
   $(key).oninput = () => {
     const finding = review.findings.find((finding) => finding.id === selected);
-    if (finding) {
+    if (finding && finding[key] !== $(key).value) {
+      if (editingField !== key) remember();
+      editingField = key;
       finding[key] = $(key).value;
       changed();
       list();
