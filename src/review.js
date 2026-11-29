@@ -224,7 +224,7 @@ export function ref(id) {
   return "R-" + String(id).padStart(2, "0");
 }
 
-function arrow(ctx, x, y, ex, ey, unit) {
+function traceArrow(ctx, x, y, ex, ey, unit) {
   const angle = Math.atan2(ey - y, ex - x);
   ctx.moveTo(x, y);
   ctx.lineTo(ex, ey);
@@ -235,14 +235,21 @@ function arrow(ctx, x, y, ex, ey, unit) {
       ey - 12 * unit * Math.sin(angle + offset),
     );
   }
-  ctx.stroke();
 }
 
-function paintCallout(ctx, points, text, unit) {
+function traceCalloutArrow(ctx, points, unit) {
   const [[x, y], [left, top], [right, bottom]] = points;
   const nearX = Math.max(left, Math.min(right, x));
   const nearY = Math.max(top, Math.min(bottom, y));
-  if (nearX !== x || nearY !== y) arrow(ctx, nearX, nearY, x, y, unit);
+  if (nearX !== x || nearY !== y)
+    traceArrow(ctx, nearX, nearY, x, y, unit);
+}
+
+function paintCallout(ctx, points, text, unit) {
+  const [, [left, top], [right, bottom]] = points;
+  ctx.beginPath();
+  traceCalloutArrow(ctx, points, unit);
+  ctx.stroke();
   const width = right - left,
     height = bottom - top;
   const padding = Math.min(6 * unit, width / 8, height / 8);
@@ -285,25 +292,14 @@ function paintCallout(ctx, points, text, unit) {
   ctx.restore();
 }
 
-// All positions are fractions of the displayed, rotated crop box.
-export function paint(ctx, mark, width, height) {
-  const points = mark.points.map(([x, y]) => [x * width, y * height]);
-  const [x, y] = points[0],
-    [ex, ey] = points.at(-1);
-  const unit = Math.max(0.65, Math.min(width, height) / 680);
-  const style = mark.style ?? defaultStyle(mark.kind);
-  ctx.save();
-  ctx.strokeStyle = ctx.fillStyle = style.color;
-  ctx.globalAlpha = style.opacity;
-  ctx.lineWidth = style.width * unit;
-  ctx.lineJoin = ctx.lineCap = "round";
+function traceMark(ctx, kind, points, unit) {
+  const [x, y] = points[0];
+  const [ex, ey] = points.at(-1);
   ctx.beginPath();
-  switch (mark.kind) {
+  switch (kind) {
     case "Destaque":
-      ctx.fillRect(x, y, ex - x, ey - y);
-      break;
     case "Retângulo":
-      ctx.strokeRect(x, y, ex - x, ey - y);
+      ctx.rect(x, y, ex - x, ey - y);
       break;
     case "Nuvem": {
       const left = Math.min(x, ex),
@@ -328,32 +324,65 @@ export function paint(ctx, mark, width, height) {
           );
         }
       }
-      ctx.stroke();
       break;
     }
     case "Seta":
-      arrow(ctx, x, y, ex, ey, unit);
+      traceArrow(ctx, x, y, ex, ey, unit);
       break;
-    case "Chamada":
-      paintCallout(ctx, points, mark.text, unit);
+    case "Chamada": {
+      const [, [left, top], [right, bottom]] = points;
+      traceCalloutArrow(ctx, points, unit);
+      ctx.rect(left, top, right - left, bottom - top);
       break;
+    }
     case "Caneta":
       ctx.moveTo(x, y);
-      points.forEach(([px, py]) => ctx.lineTo(px, py));
-      ctx.stroke();
+      for (const [px, py] of points) ctx.lineTo(px, py);
       break;
   }
-  if (mark.findingId !== null || mark.kind === "Nota") {
+}
+
+// Points are fractions of the displayed, rotated crop box.
+function markLayout(ctx, mark, width, height) {
+  const points = mark.points.map(([x, y]) => [x * width, y * height]);
+  const unit = Math.max(0.65, Math.min(width, height) / 680);
+  if (mark.findingId === null && mark.kind !== "Nota") return { points, unit };
+  const [x, y] = points[0];
+  ctx.font = "bold " + 11 * unit + "px sans-serif";
+  const text = mark.findingId === null ? "Nota" : ref(mark.findingId);
+  const w = ctx.measureText(text).width + 8 * unit;
+  const h = 17 * unit;
+  const label = {
+    text,
+    x: Math.max(0, Math.min(x, width - w)),
+    y: Math.max(0, Math.min(y - h, height - h)),
+    width: w,
+    height: h,
+  };
+  return { points, unit, label };
+}
+
+export function paint(ctx, mark, width, height) {
+  const style = mark.style ?? defaultStyle(mark.kind);
+  ctx.save();
+  const { points, unit, label } = markLayout(ctx, mark, width, height);
+  ctx.strokeStyle = ctx.fillStyle = style.color;
+  ctx.globalAlpha = style.opacity;
+  ctx.lineWidth = style.width * unit;
+  ctx.lineJoin = ctx.lineCap = "round";
+  if (mark.kind === "Chamada") {
+    paintCallout(ctx, points, mark.text, unit);
+  } else {
+    traceMark(ctx, mark.kind, points, unit);
+    if (mark.kind === "Destaque") ctx.fill();
+    else ctx.stroke();
+  }
+  if (label) {
     const badgeOpacity = mark.kind === "Nota" ? style.opacity : 1;
     const badgeColor = mark.kind === "Nota" ? style.color : "#a72e1b";
     ctx.globalAlpha = badgeOpacity;
-    ctx.font = "bold " + 11 * unit + "px sans-serif";
-    const label = mark.findingId === null ? "Nota" : ref(mark.findingId);
-    const w = ctx.measureText(label).width + 8 * unit;
-    const lx = Math.max(0, Math.min(x, width - w)),
-      ly = Math.max(0, Math.min(y - 17 * unit, height - 17 * unit));
     ctx.fillStyle = badgeColor;
-    ctx.fillRect(lx, ly, w, 17 * unit);
+    ctx.fillRect(label.x, label.y, label.width, label.height);
     ctx.globalAlpha = 1;
     const bg = parseInt(badgeColor.slice(1), 16);
     const luminance =
@@ -362,7 +391,35 @@ export function paint(ctx, mark, width, height) {
       luminance * badgeOpacity + 255 * (1 - badgeOpacity) > 150
         ? "#28251f"
         : "white";
-    ctx.fillText(label, lx + 4 * unit, ly + 12 * unit);
+    ctx.fillText(label.text, label.x + 4 * unit, label.y + 12 * unit);
   }
   ctx.restore();
+}
+
+export function hitMark(ctx, mark, [nx, ny], tolerance) {
+  const { width, height } = ctx.canvas;
+  const x = nx * width;
+  const y = ny * height;
+  ctx.save();
+  const { points, unit, label } = markLayout(ctx, mark, width, height);
+  if (
+    label &&
+    x >= label.x - tolerance && x <= label.x + label.width + tolerance &&
+    y >= label.y - tolerance && y <= label.y + label.height + tolerance
+  ) {
+    ctx.restore();
+    return true;
+  }
+  traceMark(ctx, mark.kind, points, unit);
+  const style = mark.style ?? defaultStyle(mark.kind);
+  ctx.lineWidth = style.width * unit + 2 * tolerance;
+  ctx.lineCap = ctx.lineJoin = "round";
+  const [startX, startY] = points[0];
+  const filled = mark.kind === "Destaque" || mark.kind === "Chamada";
+  const hit =
+    ctx.isPointInStroke(x, y) ||
+    (filled && ctx.isPointInPath(x, y)) ||
+    Math.hypot(startX - x, startY - y) <= tolerance;
+  ctx.restore();
+  return hit;
 }
