@@ -1,4 +1,12 @@
-import { kinds, statuses, ref, pack, unpack, paint } from "./review.js";
+import {
+  kinds,
+  statuses,
+  ref,
+  pack,
+  unpack,
+  paint,
+  createReview,
+} from "./review.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
 const pdfModule = "/vendor/pdfjs/pdf.min.mjs";
@@ -43,44 +51,53 @@ function changed() {
   $("name").textContent = review.name + " •";
 }
 function remember() {
-  history.push(structuredClone(review.items));
+  const { findings, marks } = review;
+  history.push(structuredClone({ findings, marks }));
   if (history.length > 50) history.shift();
 }
-function selectItem(item) {
-  selected = item?.id ?? null;
-  $("editor").hidden = !item;
-  if (item) {
-    $("itemTitle").textContent = ref(item.id) + " · " + item.kind;
+function primaryMark(finding) {
+  return review.marks.find(
+    (mark) => mark.findingId === finding.id && mark.page === finding.page,
+  );
+}
+function selectFinding(finding) {
+  selected = finding?.id ?? null;
+  $("editor").hidden = !finding;
+  if (finding) {
+    const mark = primaryMark(finding);
+    $("itemTitle").textContent =
+      ref(finding.id) + (mark ? " · " + mark.kind : "");
     for (const key of ["author", "comment", "reply", "status"])
-      $(key).value = item[key];
+      $(key).value = finding[key];
   }
   list();
 }
 function list() {
-  const items = review.items.filter(
-    (i) => $("filter").value === "Todas" || i.status === $("filter").value,
+  const filter = $("filter").value;
+  const findings = review.findings.filter(
+    (finding) => filter === "Todas" || finding.status === filter,
   );
   $("list").replaceChildren();
   $("undo").disabled = history.length === 0;
-  if (!items.length) {
+  if (!findings.length) {
     const p = document.createElement("p");
     p.textContent = "Nenhum apontamento nesta lista.";
     $("list").append(p);
   }
-  for (const item of items) {
+  for (const finding of findings) {
     const b = document.createElement("button");
     b.textContent =
-      ref(item.id) +
+      ref(finding.id) +
       " · p. " +
-      item.page +
+      finding.page +
       " · " +
-      item.status +
-      (item.comment ? " — " + item.comment.slice(0, 80) : "");
-    b.classList.toggle("active", item.id === selected);
+      finding.status +
+      (finding.comment ? " — " + finding.comment.slice(0, 80) : "");
+    b.classList.toggle("active", finding.id === selected);
     b.onclick = async () => {
-      selectItem(item);
-      await show(item.page);
-      const [x, y] = item.points[0],
+      selectFinding(finding);
+      await show(finding.page);
+      const [x, y] = primaryMark(finding)?.points[0] ?? [0, 0],
         area = $("scroll");
       area.scrollTo({
         left: width * x - area.clientWidth / 2,
@@ -94,8 +111,8 @@ function refreshMarks() {
   const c = $("marks"),
     ctx = c.getContext("2d");
   ctx.clearRect(0, 0, c.width, c.height);
-  for (const i of review.items)
-    if (i.page === pageNo) paint(ctx, i, c.width, c.height);
+  for (const mark of review.marks)
+    if (mark.page === pageNo) paint(ctx, mark, c.width, c.height);
   if (drawing) paint(ctx, drawing, c.width, c.height);
 }
 async function show(n) {
@@ -164,7 +181,7 @@ async function load(input) {
   const saved = input.name.toLowerCase().endsWith(".revisa");
   const data = saved
     ? unpack(input.bytes)
-    : { pdf: input.bytes, review: { name: input.name, items: [] } };
+    : { pdf: input.bytes, review: createReview(input.name) };
   const next = await pdfjs.getDocument({
     data: data.pdf.slice(),
     isEvalSupported: false,
@@ -173,9 +190,13 @@ async function load(input) {
     standardFontDataUrl: "/vendor/pdfjs/standard_fonts/",
     wasmUrl: "/vendor/pdfjs/wasm/",
   }).promise;
-  if (data.review.items.some((i) => i.page > next.numPages)) {
+  const outsidePdf = ({ page }) => page > next.numPages;
+  if (
+    data.review.findings.some(outsidePdf) ||
+    data.review.marks.some(outsidePdf)
+  ) {
     await next.destroy();
-    throw Error("Página de apontamento inválida.");
+    throw Error("A revisão indica uma página que não existe no PDF.");
   }
   await closeComparison();
   lastQuery = "";
@@ -197,7 +218,7 @@ async function load(input) {
   $("welcome").hidden = true;
   $("workspace").hidden = false;
   $("save").disabled = $("export").disabled = false;
-  selectItem(null);
+  selectFinding(null);
   await show(1);
   await old?.destroy();
   message("Documento aberto. Escolha uma ferramenta para marcar a página.");
@@ -239,15 +260,20 @@ function point(e) {
 }
 $("marks").onpointerdown = (e) => {
   if (!ready || e.button !== 0 || !e.isPrimary || drawing) return;
+  const id = review.lastMarkId + 1;
+  const findingId = review.lastFindingId + 1;
+  if (!Number.isSafeInteger(id) || !Number.isSafeInteger(findingId)) {
+    message(
+      "A revisão atingiu o limite de numeração de marcas ou apontamentos.",
+    );
+    return;
+  }
   drawing = {
-    id: review.items.reduce((a, i) => Math.max(a, i.id), 0) + 1,
+    id,
+    findingId,
     page: pageNo,
     kind: $("tool").value,
     points: [point(e)],
-    author: $("author").value,
-    comment: "",
-    reply: "",
-    status: "Aberto",
   };
   e.target.setPointerCapture(e.pointerId);
   refreshMarks();
@@ -266,13 +292,24 @@ $("marks").onpointercancel = () => {
 $("marks").onpointerup = (e) => {
   if (!drawing || !e.isPrimary) return;
   move(e);
-  const i = drawing;
+  const mark = drawing;
   drawing = null;
+  const finding = {
+    id: mark.findingId,
+    page: mark.page,
+    author: $("author").value,
+    comment: "",
+    reply: "",
+    status: "Aberto",
+  };
   remember();
-  review.items.push(i);
+  review.findings.push(finding);
+  review.marks.push(mark);
+  review.lastFindingId = finding.id;
+  review.lastMarkId = mark.id;
   changed();
   $("filter").value = "Todas";
-  selectItem(i);
+  selectFinding(finding);
   refreshMarks();
   $("comment").focus();
 };
@@ -281,27 +318,32 @@ for (const key of ["author", "comment", "reply", "status"]) {
     if (selected) remember();
   };
   $(key).oninput = () => {
-    const i = review.items.find((i) => i.id === selected);
-    if (i) {
-      i[key] = $(key).value;
+    const finding = review.findings.find((finding) => finding.id === selected);
+    if (finding) {
+      finding[key] = $(key).value;
       changed();
       list();
     }
   };
 }
-$("filter").onchange = () => selectItem(null);
+$("filter").onchange = () => selectFinding(null);
 $("delete").onclick = () => {
+  if (selected === null) return;
   remember();
-  review.items = review.items.filter((i) => i.id !== selected);
+  review.findings = review.findings.filter(
+    (finding) => finding.id !== selected,
+  );
+  review.marks = review.marks.filter((mark) => mark.findingId !== selected);
   changed();
-  selectItem(null);
+  selectFinding(null);
   refreshMarks();
 };
 $("undo").onclick = () => {
   if (!history.length) return;
-  review.items = history.pop();
+  // Keep the counters so an undone reference is never assigned to a different item.
+  Object.assign(review, history.pop());
   changed();
-  selectItem(null);
+  selectFinding(null);
   refreshMarks();
 };
 const stem = () => review.name.replace(/\.pdf$/i, "");
