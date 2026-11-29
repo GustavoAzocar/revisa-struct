@@ -1,3 +1,5 @@
+import { minimumCalloutBox } from "./callout.js";
+
 export const pointerTolerance = 7;
 export const clamp = (value) => Math.min(1, Math.max(0, value));
 
@@ -47,7 +49,8 @@ export function handleAt(handles, [x, y], width, height) {
   for (const handle of handles) {
     const [hx, hy] = handle.point;
     const offset = Math.hypot((x - hx) * width, (y - hy) * height);
-    if (offset <= distance) {
+    // If the anchor and a box corner touch, the anchor handle stays reachable.
+    if (offset <= distance && (offset < distance || !closest || !handle.calloutBox)) {
       closest = handle;
       distance = offset;
     }
@@ -55,15 +58,18 @@ export function handleAt(handles, [x, y], width, height) {
   return closest;
 }
 
-export function adjustedPoints(points, [dx, dy], handle) {
+export function adjustedPoints(points, [dx, dy], handle, { kind, width = 1, height = 1 } = {}) {
   if (handle) {
     const { xIndex, yIndex, point: [x, y] } = handle;
     let nextX = clamp(x + dx);
     let nextY = clamp(y + dy);
     if (handle.calloutBox) {
       const [, [left, top], [right, bottom]] = points;
-      const gapX = Math.min(0.001, right - left);
-      const gapY = Math.min(0.001, bottom - top);
+      const [minX, minY] = minimumCalloutBox(width, height);
+      // Older revisions may already have smaller boxes. Do not change them
+      // just by opening or moving them, but do not let resizing shrink further.
+      const gapX = Math.min(minX, right - left);
+      const gapY = Math.min(minY, bottom - top);
       nextX = xIndex === 1 ? Math.min(nextX, right - gapX) : Math.max(nextX, left + gapX);
       nextY = yIndex === 1 ? Math.min(nextY, bottom - gapY) : Math.max(nextY, top + gapY);
     }
@@ -75,11 +81,14 @@ export function adjustedPoints(points, [dx, dy], handle) {
     return adjusted;
   }
 
-  const { left, top, right, bottom } = bounds(points);
+  const first = kind === "Chamada" ? 1 : 0;
+  const { left, top, right, bottom } = bounds(first ? points.slice(first) : points);
   const moveX = Math.max(-left, Math.min(1 - right, dx));
   const moveY = Math.max(-top, Math.min(1 - bottom, dy));
   if (moveX === 0 && moveY === 0) return points;
-  return points.map(([x, y]) => [clamp(x + moveX), clamp(y + moveY)]);
+  return points.map(([x, y], index) =>
+    index < first ? points[index] : [clamp(x + moveX), clamp(y + moveY)],
+  );
 }
 
 export function paintSelection(ctx, mark, width, height, active = true) {

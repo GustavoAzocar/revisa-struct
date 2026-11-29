@@ -204,6 +204,13 @@
             </form>
             <section id="mark-group" aria-label="Grupo de marcas" hidden>
               <h3 id="group-summary"></h3>
+              <div id="selected-callout" hidden>
+                <label>
+                  Texto da caixa da chamada
+                  <textarea id="selected-callout-text" rows="3" maxlength="250" aria-describedby="callout-move-help"></textarea>
+                </label>
+                <small id="callout-move-help">Em Selecionar, arraste a caixa para movê-la. Use as alças dos cantos para mudar o tamanho ou a alça da ponta para mudar o alvo.</small>
+              </div>
               <div id="mark-group-controls">
                 <label>Vincular marca a <select id="group-target"></select></label>
                 <div class="finding-mark-actions">

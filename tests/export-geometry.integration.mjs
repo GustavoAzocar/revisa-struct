@@ -9,7 +9,8 @@ import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import * as PDFLib from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { annotated } from "../src/export.js";
-import { unpack } from "../src/review.js";
+import { appendMarks, createReview, unpack } from "../src/review.js";
+import { adjustedPoints } from "../src/mark-edit.js";
 
 const { PDFDocument, PDFName, PDFNumber, StandardFonts, degrees, rgb } = PDFLib;
 const dpi = 72;
@@ -130,11 +131,11 @@ function raster(path, page, resolution) {
   return { width, height, pixels };
 }
 
-function measure({ width, height, pixels }, relativeY, color, tip = false) {
+function measure({ width, height, pixels }, relativeY, color, tip = 0) {
   // Each target has its own horizontal band, even on a rotated sheet.
   const firstRow = Math.floor((relativeY - 0.03) * height);
   const lastRow = Math.ceil((relativeY + 0.03) * height);
-  let right = -1;
+  let extreme = -Infinity;
   let sumX = 0;
   let sumY = 0;
   let count = 0;
@@ -142,9 +143,10 @@ function measure({ width, height, pixels }, relativeY, color, tip = false) {
     for (let x = 0; x < width; x++) {
       const offset = (y * width + x) * 3;
       if (!color(pixels[offset], pixels[offset + 1], pixels[offset + 2])) continue;
-      if (tip && x < right) continue;
-      if (tip && x > right) {
-        right = x;
+      const projectedX = x * tip;
+      if (tip && projectedX < extreme) continue;
+      if (tip && projectedX > extreme) {
+        extreme = projectedX;
         sumX = sumY = count = 0;
       }
       sumX += x + 0.5;
@@ -164,14 +166,7 @@ const text = (path) =>
     .replace(/\s+/g, " ")
     .trim();
 
-test("preserva posição das setas, texto e PDF original na exportação", async (t) => {
-  const directory = mkdtempSync(join(tmpdir(), "revisa-export-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const inputPath = join(directory, "referencia.pdf");
-  const outputPath = join(directory, "comentado.pdf");
-
-  const { original, pdf, review } = await fixture();
-  writeFileSync(inputPath, original);
+async function loadSource(t, pdf) {
   const fontDirectory = fileURLToPath(
     new URL("standard_fonts", import.meta.resolve("pdfjs-dist/package.json")),
   );
@@ -189,13 +184,24 @@ test("preserva posição das setas, texto e PDF original na exportação", async
     standardFontDataUrl: fontDirectory + "/",
   });
   t.after(() => task.destroy());
-  const source = await task.promise;
   globalThis.document = { createElement: () => createCanvas(1, 1) };
   globalThis.window = { PDFLib, requestAnimationFrame: setImmediate };
   t.after(() => {
     delete globalThis.document;
     delete globalThis.window;
   });
+  return task.promise;
+}
+
+test("preserva posição das setas, texto e PDF original na exportação", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "revisa-export-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const inputPath = join(directory, "referencia.pdf");
+  const outputPath = join(directory, "comentado.pdf");
+
+  const { original, pdf, review } = await fixture();
+  writeFileSync(inputPath, original);
+  const source = await loadSource(t, pdf);
 
   const output = await annotated(pdf, source, review);
   const outputBytes = new Uint8Array(await output.arrayBuffer());
@@ -238,7 +244,7 @@ test("preserva posição das setas, texto e PDF original na exportação", async
           Math.hypot(target[0] - x * before.width, target[1] - y * before.height) <= 2,
           `Alvo sintético fora do local esperado no ${name}`,
         );
-        const arrow = measure(after, y, red, true);
+        const arrow = measure(after, y, red, 1);
         assert.ok(arrow, `Ponta da seta ausente na faixa do ${name}`);
         const distance = Math.hypot(arrow[0] - target[0], arrow[1] - target[1]);
         errors.push({ name, distance });
@@ -258,4 +264,69 @@ test("preserva posição das setas, texto e PDF original na exportação", async
       }
     });
   }
+});
+
+test("a chamada agrupada imprime as duas linhas e mantém a ponta com a caixa nos dois lados", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "revisa-callout-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const inputPath = join(directory, "prancha.pdf");
+  const outputPath = join(directory, "comentado.pdf");
+  const original = await PDFDocument.create();
+  const width = 595, height = 842;
+  const left = 37, bottom = 53, rotation = 90;
+  const anchor = [0.5, 0.49];
+  const [u, v] = pdfFractions[rotation](...anchor);
+  const review = createReview("prancha.pdf");
+  const kind = "Chamada";
+  const boxToRight = [anchor, [0.64, 0.42], [0.93, 0.56]];
+  const boxToLeft = adjustedPoints(boxToRight, [-0.55, 0], null, { kind, width: height, height: width });
+  const boxes = [boxToRight, boxToLeft];
+  for (const [index, points] of boxes.entries()) {
+    const page = original.addPage([width + 130, height + 140]);
+    page.setCropBox(left, bottom, width, height);
+    page.setRotation(degrees(rotation));
+    page.drawRectangle({ x: left, y: bottom, width, height, color: rgb(0.22, 0.24, 0.26) });
+    page.drawRectangle({
+      x: left + u * width - 3, y: bottom + v * height - 3,
+      width: 6, height: 6, color: rgb(0, 0.25, 1),
+    });
+    appendMarks(review, index + 1, [{ kind, points, text: "Conferir a ancoragem\nAção no aço Ø16" }],
+      index === 0 ? "new" : 1, { comment: "Mesmo apontamento nas duas folhas." });
+  }
+  const pdf = await original.save();
+  writeFileSync(inputPath, pdf);
+  const source = await loadSource(t, pdf);
+  const commented = await annotated(pdf, source, review);
+  writeFileSync(outputPath, new Uint8Array(await commented.arrayBuffer()));
+  const resolution = 144;
+  for (const [index, points] of boxes.entries()) {
+    const before = raster(inputPath, index + 1, resolution);
+    const after = raster(outputPath, index + 1, resolution);
+    const target = measure(before, anchor[1], blue);
+    const tip = measure(after, anchor[1], red, index === 0 ? -1 : 1);
+    assert.ok(target && tip, "a ponta e seu alvo devem aparecer");
+    const distance = Math.hypot(tip[0] - target[0], tip[1] - target[1]);
+    t.diagnostic(`Ponta da chamada na página ${index + 1}, ${resolution} dpi, desvio ${distance.toFixed(2)} px`);
+    assert.ok(distance <= 4, "a ponta deve coincidir com o detalhe impresso");
+    const [, [lx, ty], [rx, by]] = points;
+    const pixel = (image, x, y) => {
+      const offset = (Math.floor(y) * image.width + Math.floor(x)) * 3;
+      return image.pixels.subarray(offset, offset + 3);
+    };
+    const background = [(lx + rx) / 2 * after.width, (by - 0.018) * after.height];
+    assert.ok(pixel(before, ...background).every((c) => c < 80));
+    assert.ok(pixel(after, ...background).every((c) => c >= 240), "fundo claro e opaco na prancha escura");
+    const unit = Math.min(after.width, after.height) / 680;
+    for (const line of [0, 1]) {
+      const y0 = Math.ceil(ty * after.height + (6 + line * 14.4) * unit);
+      let ink = 0;
+      for (let y = y0; y < y0 + 14 * unit; y++)
+        for (let x = Math.ceil(lx * after.width + 6 * unit); x < (rx - 0.012) * after.width; x++)
+          if (pixel(after, x, y).every((c) => c < 110)) ink++;
+      assert.ok(ink > 60, `linha ${line + 1} de texto não aparece na caixa`);
+    }
+  }
+  const reportText = poppler("pdftotext", ["-f", "3", outputPath, "-"]).toString("utf8");
+  assert.equal(reportText.match(/R-01/g)?.length, 1);
+  assert.match(reportText, /Mesmo apontamento nas duas folhas/);
 });

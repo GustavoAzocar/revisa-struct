@@ -8,6 +8,8 @@ Abra um PDF, selecione uma ferramenta e marque a página. Registre autor, coment
 
 O texto do relatório usa Liberation Sans incorporada, com suporte pesquisável a acentos, Ø, γ e outros caracteres presentes na fonte. Quando uma linha contém glifos externos à fonte, ela é renderizada como imagem com as fontes do dispositivo e fica fora da busca e da seleção. Os recortes são imagens nas duas saídas. Marcas distantes que, reunidas, ocupariam toda a folha recebem recortes individuais. Uma marca que cobre a folha tem seu recorte parcial identificado.
 
+Em **Chamada**, escreva o texto da caixa e clique no alvo ou arraste do alvo até onde deseja colocar a caixa. No modo **Selecionar**, arraste o corpo da caixa sem mover a ponta. Use a alça da ponta para trocar o alvo, as alças dos cantos para redimensionar e o campo **Texto da caixa da chamada** no painel para editar a inscrição sem mudar o comentário do apontamento. Para deixar a seta visível, posicione a caixa sem cobrir o alvo. O texto quebra em linhas sobre um fundo opaco e é reproduzido na exportação. As caixas criadas no app não podem ser reduzidas abaixo de 16% × 8% do lado menor da folha. Arquivos com caixas menores já existentes continuam abrindo.
+
 ## Biblioteca de ferramentas
 
 - Escolha uma ferramenta de desenho e ajuste sua aparência. Em **Biblioteca**, use **Guardar estilo da ferramenta**. Para reutilizar a aparência de uma marca de um apontamento, selecione a marca no painel e use **Guardar estilo na biblioteca**.
