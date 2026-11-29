@@ -1,0 +1,11 @@
+node_modules/
+dist/
+public/vendor/
+src-tauri/icons/
+public/assets/christine.webp
+src-tauri/target/
+src-tauri/gen/
+test-results/
+playwright-report/
+*.local
+.DS_Store

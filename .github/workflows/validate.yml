@@ -1,0 +1,33 @@
+name: Validar e marcar versão
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+  tag:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - shell: bash
+        run: |
+          tag="v$(node -p 'require("./package.json").version')"
+          if test -s ".github/release-notes/$tag.md" && ! git rev-parse -q --verify "refs/tags/$tag"; then
+            git tag "$tag"
+            git push origin "refs/tags/$tag"
+          fi

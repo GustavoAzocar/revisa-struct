@@ -1,0 +1,20 @@
+[package]
+name = "revisa-struct"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Revisão de PDFs do OpenStruct"
+license = "MIT"
+authors = ["OpenStruct contributors"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tempfile = "3"
+
+[profile.release]
+strip = true

@@ -1,0 +1,35 @@
+{
+  "name": "revisa-struct",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Revis\u00e3o t\u00e9cnica de documentos PDF",
+  "repository": "github:ricardocorsini/revisa-struct",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build": "vite build",
+    "check": "node --test tests/*.test.mjs",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
+    "prebuild": "node scripts/assets.mjs",
+    "predev": "node scripts/assets.mjs",
+    "icons": "tauri icon public/assets/christine.png",
+    "predesktop:dev": "npm run icons",
+    "predesktop:build": "npm run icons"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.5",
+    "@tauri-apps/plugin-dialog": "2.8.4",
+    "@tauri-apps/plugin-fs": "2.7.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "5.6.205"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.6",
+    "vite": "7.3.8"
+  }
+}

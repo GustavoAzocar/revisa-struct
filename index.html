@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>RevisaStruct · OpenStruct</title>
+    <link rel="icon" href="/assets/christine.png" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <script src="/vendor/pdf-lib/pdf-lib.min.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img src="/assets/christine.png" alt="" /><span
+          >Revisa<b>Struct</b><small>OpenStruct</small></span
+        >
+      </div>
+      <nav>
+        <button id="open" class="primary">Abrir documento</button
+        ><button id="save" disabled>Salvar revisão</button
+        ><button id="export" disabled>Exportar PDF</button>
+      </nav>
+    </header>
+    <input hidden type="file" id="file" accept=".pdf,.revisa" />
+    <main>
+      <section id="welcome">
+        <img
+          src="/assets/christine.png"
+          alt="Christine de Pizan anotando um documento"
+        />
+        <div>
+          <h1>Revisão de documentos</h1>
+          <p>
+            Abra uma prancha, memória de cálculo ou revisão salva para começar.
+          </p>
+          <button id="start" class="primary">Escolher PDF ou revisão</button>
+        </div>
+      </section>
+      <section id="workspace" hidden>
+        <div class="toolbar">
+          <strong id="name"></strong
+          ><label
+            >Ferramenta
+            <select id="tool">
+              <option>Ler</option>
+            </select></label
+          ><button id="undo">Desfazer</button
+          ><button id="prev" aria-label="Página anterior">‹</button
+          ><label>Página <input type="number" id="page" min="1" /></label
+          ><span id="total"></span
+          ><button id="next" aria-label="Próxima página">›</button
+          ><label
+            >Zoom
+            <select id="zoom">
+              <option value="fit">Ajustar largura</option>
+              <option value=".75">75%</option>
+              <option value="1">100%</option>
+              <option value="1.5">150%</option>
+              <option value="2">200%</option>
+              <option value="3">300%</option>
+            </select></label
+          >
+        </div>
+        <div class="toolbar">
+          <input
+            type="search"
+            aria-label="Buscar no PDF"
+            id="query"
+            placeholder="Buscar texto no PDF"
+          /><button id="find">Localizar página</button
+          ><button id="compare">Comparar com outro PDF</button
+          ><input type="file" accept=".pdf" hidden id="otherFile" />
+        </div>
+        <div class="split">
+          <div id="scroll">
+            <div id="paper">
+              <canvas id="pageCanvas"></canvas><canvas id="marks"></canvas>
+            </div>
+          </div>
+          <section id="comparison" hidden>
+            <div>
+              <strong id="otherName"></strong>
+              <label
+                >Página <input type="number" id="otherPage" value="1" min="1"
+              /></label>
+              <button id="closeCompare">Fechar</button>
+            </div>
+            <canvas id="otherCanvas"></canvas>
+          </section>
+          <aside>
+            <h2>Apontamentos</h2>
+            <label
+              >Filtrar por situação<select id="filter">
+                <option>Todas</option>
+              </select></label
+            >
+            <div id="list"></div>
+            <form id="editor" hidden>
+              <h3 id="itemTitle"></h3>
+              <label>Autor<input id="author" maxlength="100" /></label
+              ><label
+                >Comentário<textarea id="comment" rows="3"></textarea></label
+              ><label>Resposta<textarea id="reply" rows="2"></textarea></label
+              ><label>Situação<select id="status"></select></label
+              ><button type="button" id="delete">Excluir marcação</button>
+            </form>
+          </aside>
+        </div>
+      </section>
+    </main>
+    <footer id="message" role="status">
+      PDF e revisão ficam no seu dispositivo.
+    </footer>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
