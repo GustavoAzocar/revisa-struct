@@ -11,6 +11,7 @@ import {
   validStyle,
 } from "./review.js";
 import { createThumbnails } from "./thumbnails.js";
+import { anchoredScroll, clampZoom, connectViewport, viewScale } from "./viewport-controls.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
 import { placeModel } from "./library.js";
@@ -44,7 +45,39 @@ let doc,
   busy = false;
 let width = 0,
   height = 0,
-  ready = false;
+  ready = false,
+  displayedPage = 0,
+  appliedZoom = 1,
+  pendingZoom,
+  zoomFrame;
+const viewerScroll = $("scroll");
+const viewportCursor = connectViewport({
+  area: viewerScroll,
+  paper: $("paper"),
+  tool: () => $("tool").value,
+  canPanTouch: () => $("tool").value === "Ler" && !placement,
+  hasDocument: () => Boolean(doc && !busy),
+  currentZoom: () => pendingZoom?.scale ?? appliedZoom,
+  cancelDrawing() {
+    drawing = null;
+    placementPreview = null;
+    if (ready) refreshMarks();
+  },
+  zoom(scale, anchor) {
+    if (displayedPage !== pageNo) return;
+    const option = $("custom-zoom");
+    scale = clampZoom(scale);
+    option.value = String(scale);
+    option.textContent = Math.round(scale * 100) + "%";
+    option.hidden = false;
+    $("zoom").value = option.value;
+    pendingZoom = { page: pageNo, scale, anchor };
+    if (!zoomFrame) zoomFrame = requestAnimationFrame(() => {
+      zoomFrame = 0;
+      if (pendingZoom?.page === pageNo) show(pageNo);
+    });
+  },
+});
 for (const k of kinds) $("tool").add(new Option(k, k));
 for (const s of statuses)
   for (const id of ["status", "filter"]) $(id).add(new Option(s, s));
@@ -182,6 +215,7 @@ async function show(n) {
   drawing = null;
   placementPreview = null;
   pageNo = Math.min(Math.max(1, Math.round(Number(n) || 1)), doc.numPages);
+  if (pendingZoom?.page !== pageNo) pendingZoom = null;
   thumbnails.setPage(pageNo);
   refreshFindingMarks();
   $("page").value = pageNo;
@@ -191,10 +225,11 @@ async function show(n) {
     const page = await doc.getPage(pageNo);
     if (token !== version) return;
     const base = page.getViewport({ scale: 1 });
-    const zoom =
-      $("zoom").value === "fit"
-        ? Math.max(100, $("scroll").clientWidth - 36) / base.width
-        : Number($("zoom").value);
+    const zoom = viewScale($("zoom").value, base, {
+      width: viewerScroll.clientWidth,
+      height: viewerScroll.clientHeight,
+    });
+    const requestedZoom = pendingZoom;
     const css = page.getViewport({ scale: zoom }),
       px = Math.min(
         devicePixelRatio || 1,
@@ -219,6 +254,14 @@ async function show(n) {
     layer.height = c.height;
     refreshMarks();
     ready = true;
+    displayedPage = pageNo;
+    appliedZoom = zoom;
+    if (requestedZoom && requestedZoom === pendingZoom) {
+      viewerScroll.scrollTo(anchoredScroll(requestedZoom.anchor, $("paper").getBoundingClientRect(), {
+        left: viewerScroll.scrollLeft, top: viewerScroll.scrollTop,
+      }));
+      pendingZoom = null;
+    }
     document.querySelector(".textLayer")?.remove();
     const text = document.createElement("div");
     text.className = "textLayer";
@@ -266,6 +309,8 @@ async function load(input) {
   const old = doc;
   version++;
   doc = next;
+  displayedPage = 0;
+  pendingZoom = null;
   thumbnails.setDocument(next);
   bytes = data.pdf;
   review = data.review;
@@ -302,19 +347,29 @@ $("file").onchange = () =>
 $("prev").onclick = () => show(pageNo - 1);
 $("next").onclick = () => show(pageNo + 1);
 $("page").onchange = (e) => show(e.target.value);
-$("zoom").onchange = () => show(pageNo);
-let resizeTimer, lastScrollWidth;
+$("zoom").onchange = () => {
+  pendingZoom = null;
+  show(pageNo);
+};
+let resizeTimer, lastScrollWidth, lastScrollHeight;
 new ResizeObserver(() => {
-  const scrollWidth = $("scroll").clientWidth;
-  if (scrollWidth === lastScrollWidth) return;
-  lastScrollWidth = scrollWidth;
+  const { clientWidth, clientHeight } = viewerScroll;
+  const widthChanged = clientWidth !== lastScrollWidth;
+  const heightChanged = clientHeight !== lastScrollHeight;
+  lastScrollWidth = clientWidth;
+  lastScrollHeight = clientHeight;
+  const mode = $("zoom").value;
+  if (!doc || !((mode === "fit" && widthChanged) ||
+      (mode === "whole" && (widthChanged || heightChanged)))) return;
   clearTimeout(resizeTimer);
-  if (doc && $("zoom").value === "fit")
-    resizeTimer = setTimeout(() => show(pageNo), 120);
-}).observe($("scroll"));
+  resizeTimer = setTimeout(() => {
+    if (["fit", "whole"].includes($("zoom").value)) show(pageNo);
+  }, 120);
+}).observe(viewerScroll);
 function mode() {
   const kind = $("tool").value;
-  const canDraw = kind !== "Ler" && !placement;
+  const canDraw = kinds.includes(kind) && !placement;
+  viewportCursor();
   $("drawing-options").hidden = !canDraw;
   $("placement-options").hidden = !placement;
   $("mark-width-label").hidden = kind === "Destaque" || kind === "Nota";
