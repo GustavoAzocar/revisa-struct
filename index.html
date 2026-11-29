@@ -113,7 +113,8 @@
             aria-label="Buscar no PDF"
             id="query"
             placeholder="Buscar texto no PDF"
-          /><button id="find">Localizar página</button
+          /><button id="find">Localizar página</button>
+          ><button id="comment-selection" disabled>Comentar seleção de texto</button
           ><button id="compare">Comparar com outro PDF</button
           ><input type="file" accept=".pdf" hidden id="otherFile" />
         </div>
@@ -148,6 +149,10 @@
                 >Comentário<textarea id="comment" rows="3"></textarea></label
               ><label>Resposta<textarea id="reply" rows="2"></textarea></label
               ><label>Situação<select id="status"></select></label>
+              <section id="finding-quotes" aria-label="Trechos citados" hidden>
+                <h4>Trechos citados</h4>
+                <ul id="quote-list"></ul>
+              </section>
               <div id="finding-marks" hidden>
                 <label>
                   Marca nesta página

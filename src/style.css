@@ -443,3 +443,19 @@ body.busy main {
   padding: 10px;
   background: #f7f5ef;
 }
+
+#quote-list {
+  list-style: none;
+  padding: 0;
+}
+#quote-list li {
+  font-size: 13px;
+  color: #524b42;
+}
+#quote-list blockquote {
+  border-left: 3px solid #e0b345;
+  margin: 6px 0 10px;
+  padding-left: 9px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

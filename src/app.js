@@ -21,6 +21,7 @@ import {
 } from "./mark-edit.js";
 import { linkMark, releaseMarks, startFinding } from "./mark-groups.js";
 import { createReviewHistory, snapshotReview } from "./review-history.js";
+import { selectedTextGeometry, textRange } from "./text-anchor.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
 import { placeModel } from "./library.js";
@@ -101,6 +102,21 @@ function refreshFindingMarks() {
     activeMarkId = marks[0].id;
   $("finding-marks").hidden = !marks.length;
   refreshGroupControls();
+  refreshQuotes();
+}
+function refreshQuotes() {
+  const container = $("finding-quotes");
+  const marks = selected === null ? [] :
+    review.marks.filter(({ findingId, textAnchor }) => findingId === selected && textAnchor);
+  container.hidden = !marks.length;
+  $("quote-list").replaceChildren(...marks.map(({ page, textAnchor }) => {
+    const item = document.createElement("li");
+    const quote = document.createElement("blockquote");
+    item.textContent = "Página " + page;
+    quote.textContent = textAnchor.quote;
+    item.append(quote);
+    return item;
+  }));
 }
 function selectFinding(finding, mark = finding && primaryMark(finding)) {
   finishField();
@@ -198,6 +214,7 @@ async function show(n) {
   if (!doc) return;
   const token = ++version;
   ready = false;
+  updateTextAction();
   cancelPointer();
   placementPreview = null;
   pageNo = Math.min(Math.max(1, Math.round(Number(n) || 1)), doc.numPages);
@@ -339,6 +356,7 @@ function mode() {
   $("apply-mark-style").disabled = !canDraw;
   marksLayer.style.pointerEvents = canDraw || selecting || placement ? "auto" : "none";
   marksLayer.style.cursor = selecting ? "default" : "crosshair";
+  updateTextAction();
 }
 function setTool(kind, style = defaultStyle(kind)) {
   cancelPointer();
@@ -369,8 +387,38 @@ function currentTool() {
 function modelSource() {
   if (!ready) return null;
   const marks = currentMarks();
-  return marks.length ? { marks, size: { width, height } } : null;
+  return marks.length && marks.every(({ textAnchor }) => !textAnchor)
+    ? { marks, size: { width, height } }
+    : null;
 }
+
+function activeTextLayer() {
+  return ready && !placement && $("tool").value === "Ler"
+    ? $("paper").querySelector(".textLayer")
+    : null;
+}
+
+function updateTextAction() {
+  const selection = window.getSelection();
+  const range = textRange(selection, activeTextLayer());
+  $("comment-selection").disabled = !range || !selection.toString().trim();
+}
+document.addEventListener("selectionchange", updateTextAction);
+
+const textAction = $("comment-selection");
+textAction.onpointerdown = (event) => event.preventDefault();
+textAction.onclick = () => {
+  const selection = window.getSelection();
+  const geometry = selectedTextGeometry(
+    selection, activeTextLayer(), marksLayer.getBoundingClientRect(),
+  );
+  if (!geometry) return;
+  if (commitMarks([{ kind: "Destaque", ...geometry }], "new", { author: $("author").value })) {
+    selection.removeAllRanges();
+    updateTextAction();
+    message("Trecho citado no apontamento " + ref(selected) + ".");
+  }
+};
 function selectedMark() {
   return review.marks.find(({ id, page }) => id === activeMarkId && page === pageNo);
 }
@@ -609,8 +657,12 @@ function beginMarkEdit(e, point) {
   if (mark) {
     message("Marca " + mark.id + " selecionada · " + mark.kind + " · " +
       (finding ? ref(finding.id) : "Livre") + ".");
-    editingMark = { original: mark, preview: mark, start: point, handle };
-    capturePointer(e);
+    if (mark.textAnchor) {
+      message("Marca " + mark.id + " selecionada · Destaque vinculado ao texto.");
+    } else {
+      editingMark = { original: mark, preview: mark, start: point, handle };
+      capturePointer(e);
+    }
   } else message("Nenhuma marca selecionada.");
   refreshMarks();
 }

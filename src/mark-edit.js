@@ -14,7 +14,8 @@ function bounds(points) {
   return { left, top, right, bottom };
 }
 
-export function selectionHandles({ kind, points }) {
+export function selectionHandles({ kind, points, textAnchor }) {
+  if (textAnchor) return [];
   const last = Math.max(1, points.length - 1);
   let corners;
   switch (kind) {
@@ -86,7 +87,11 @@ export function paintSelection(ctx, mark, width, height, active = true) {
   ctx.scale(ctx.canvas.width / width, ctx.canvas.height / height);
   if (!active) ctx.globalAlpha = 0.55;
   ctx.beginPath();
-  if (mark.kind === "Seta") {
+  if (mark.textAnchor) {
+    for (const [left, top, right, bottom] of mark.textAnchor.rects) {
+      ctx.rect(left * width, top * height, (right - left) * width, (bottom - top) * height);
+    }
+  } else if (mark.kind === "Seta") {
     const [x, y] = mark.points[0];
     const [ex, ey] = mark.points.at(-1);
     ctx.moveTo(x * width, y * height);

@@ -1,3 +1,5 @@
+import { validTextAnchor } from "./text-anchor.js";
+
 export const kinds = [
   "Nota",
   "Seta",
@@ -9,7 +11,9 @@ export const kinds = [
 ];
 export const statuses = ["Aberto", "Respondido", "Verificado"];
 const legacyMagic = "REVISA01";
-const magic = "REVISA02";
+const modelMagic = "REVISA02";
+const textMagic = "REVISA03";
+const magicLength = modelMagic.length;
 const headerSize = 12;
 const encode = new TextEncoder();
 const decode = new TextDecoder("utf-8", { fatal: true });
@@ -171,6 +175,11 @@ function validateReview(review) {
         mark.text.length > calloutTextLimit)
     )
       throw Error("Caixa ou texto inválido na chamada " + mark.id + ".");
+    if (
+      mark.textAnchor !== undefined &&
+      (mark.kind !== "Destaque" || !validTextAnchor(mark.textAnchor))
+    )
+      throw Error("Destaque de texto inválido na marca " + mark.id + ".");
     markIds.add(mark.id);
   }
 }
@@ -195,8 +204,9 @@ export function pack(pdf, review) {
   validateReview(review);
   const meta = encode.encode(JSON.stringify(review));
   const header = new Uint8Array(headerSize);
-  header.set(encode.encode(magic));
-  new DataView(header.buffer).setUint32(magic.length, meta.length);
+  const version = review.marks.some(({ textAnchor }) => textAnchor) ? textMagic : modelMagic;
+  header.set(encode.encode(version));
+  new DataView(header.buffer).setUint32(magicLength, meta.length);
   return new Blob([header, meta, pdf], {
     type: "application/octet-stream",
   });
@@ -204,11 +214,11 @@ export function pack(pdf, review) {
 
 export function unpack(bytes) {
   if (bytes.length < headerSize) throw Error("Revisão incompleta.");
-  const version = String.fromCharCode(...bytes.subarray(0, magic.length));
-  if (version !== magic && version !== legacyMagic)
+  const version = String.fromCharCode(...bytes.subarray(0, magicLength));
+  if (version !== modelMagic && version !== textMagic && version !== legacyMagic)
     throw Error("Versão de arquivo .revisa desconhecida.");
   const header = new DataView(bytes.buffer, bytes.byteOffset, headerSize);
-  const end = headerSize + header.getUint32(magic.length);
+  const end = headerSize + header.getUint32(magicLength);
   if (end >= bytes.length) throw Error("Revisão incompleta.");
   let metadata;
   try {
@@ -292,11 +302,17 @@ function paintCallout(ctx, points, text, unit) {
   ctx.restore();
 }
 
-function traceMark(ctx, kind, points, unit) {
+function traceMark(ctx, mark, points, unit, width, height) {
+  ctx.beginPath();
+  if (mark.textAnchor) {
+    for (const [left, top, right, bottom] of mark.textAnchor.rects) {
+      ctx.rect(left * width, top * height, (right - left) * width, (bottom - top) * height);
+    }
+    return;
+  }
   const [x, y] = points[0];
   const [ex, ey] = points.at(-1);
-  ctx.beginPath();
-  switch (kind) {
+  switch (mark.kind) {
     case "Destaque":
     case "Retângulo":
       ctx.rect(x, y, ex - x, ey - y);
@@ -373,7 +389,7 @@ export function paint(ctx, mark, width, height) {
   if (mark.kind === "Chamada") {
     paintCallout(ctx, points, mark.text, unit);
   } else {
-    traceMark(ctx, mark.kind, points, unit);
+    traceMark(ctx, mark, points, unit, width, height);
     if (mark.kind === "Destaque") ctx.fill();
     else ctx.stroke();
   }
@@ -410,7 +426,7 @@ export function hitMark(ctx, mark, [nx, ny], tolerance) {
     ctx.restore();
     return true;
   }
-  traceMark(ctx, mark.kind, points, unit);
+  traceMark(ctx, mark, points, unit, width, height);
   const style = mark.style ?? defaultStyle(mark.kind);
   ctx.lineWidth = style.width * unit + 2 * tolerance;
   ctx.lineCap = ctx.lineJoin = "round";
