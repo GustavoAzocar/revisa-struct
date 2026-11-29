@@ -81,9 +81,10 @@ export function adjustedPoints(points, [dx, dy], handle) {
   return points.map(([x, y]) => [clamp(x + moveX), clamp(y + moveY)]);
 }
 
-export function paintSelection(ctx, mark, width, height) {
+export function paintSelection(ctx, mark, width, height, active = true) {
   ctx.save();
   ctx.scale(ctx.canvas.width / width, ctx.canvas.height / height);
+  if (!active) ctx.globalAlpha = 0.55;
   ctx.beginPath();
   if (mark.kind === "Seta") {
     const [x, y] = mark.points[0];
@@ -113,7 +114,7 @@ export function paintSelection(ctx, mark, width, height) {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = "white";
-  for (const { point: [x, y] } of selectionHandles(mark)) {
+  for (const { point: [x, y] } of active ? selectionHandles(mark) : []) {
     ctx.beginPath();
     ctx.arc(x * width, y * height, 4, 0, 2 * Math.PI);
     ctx.fill();

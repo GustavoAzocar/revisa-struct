@@ -19,6 +19,7 @@ import {
   pointerTolerance,
   selectionHandles,
 } from "./mark-edit.js";
+import { linkMark, releaseMarks, startFinding } from "./mark-groups.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
 import { placeModel } from "./library.js";
@@ -45,6 +46,7 @@ let doc,
   placement,
   placementPreview,
   editingField,
+  pendingGroup,
   history = [],
   busy = false;
 let width = 0,
@@ -103,6 +105,7 @@ function refreshFindingMarks() {
   else if (marks.length)
     activeMarkId = marks[0].id;
   $("finding-marks").hidden = !marks.length;
+  refreshGroupControls();
 }
 function selectFinding(finding, mark = finding && primaryMark(finding)) {
   selected = finding?.id ?? null;
@@ -172,6 +175,11 @@ function refreshMarks() {
   }
   if ($("tool").value === "Selecionar") {
     const mark = editingMark?.preview ?? selectedMark();
+    if (selected !== null) {
+      for (const other of currentMarks()) {
+        if (other.id !== mark?.id) paintSelection(ctx, other, width, height, false);
+      }
+    }
     if (mark) paintSelection(ctx, mark, width, height);
   }
   if (drawing) paint(ctx, drawing, c.width, c.height);
@@ -401,6 +409,114 @@ const library = connectLibrary({
     mode();
   },
 });
+function refreshGroupControls() {
+  const mark = selectedMark();
+  const count = selected === null ? 0 :
+    review.marks.filter(({ findingId }) => findingId === selected).length;
+  $("mark-group").hidden = !mark && selected === null;
+  $("mark-group-controls").hidden = !mark;
+  $("group-summary").textContent = selected === null
+    ? "Marca livre"
+    : ref(selected) + " · " + count + (count === 1 ? " marca" : " marcas");
+  const target = $("group-target");
+  const previous = target.value;
+  const destinations = review.findings.filter(({ id }) => id !== mark?.findingId);
+  target.replaceChildren(
+    new Option("Escolher apontamento", ""),
+    ...destinations.map(({ id, comment }) =>
+      new Option(ref(id) + (comment ? " · " + comment.slice(0, 54) : ""), id),
+    ),
+  );
+  if (destinations.some(({ id }) => String(id) === previous)) target.value = previous;
+  $("group-link").disabled = !target.value;
+  $("group-release").hidden = !mark || mark.findingId === null;
+  $("group-start").hidden = !mark || mark.findingId !== null;
+  $("group-release-all").hidden = count <= 1;
+}
+
+function applyGroupChange(state, markId, findingId, notice) {
+  if (!state) return;
+  cancelPointer();
+  remember();
+  Object.assign(review, state);
+  changed();
+  const mark = review.marks.find(({ id }) => id === markId);
+  const finding = review.findings.find(({ id }) => id === findingId);
+  if (finding) $("filter").value = "Todas";
+  selectFinding(finding, mark);
+  refreshMarks();
+  message(notice);
+}
+
+function describeFinding({ id, author, status, comment, reply }) {
+  return ref(id) + " · " + status + (author ? " · " + author : "") +
+    (comment ? "\nComentário: " + comment : "") +
+    (reply ? "\nResposta: " + reply : "");
+}
+
+$("group-target").onchange = () => {
+  $("group-link").disabled = !$("group-target").value;
+};
+$("group-link").onclick = () => {
+  const mark = selectedMark();
+  if (!mark) return;
+  const plan = linkMark(review, mark.id, Number($("group-target").value));
+  if (!plan) return;
+  const target = ref(plan.target.id);
+  const absorb = plan.source && !plan.conflicts.length
+    ? " Os dados de " + ref(plan.source.id) + " foram reunidos em " + target + "."
+    : "";
+  const notice = "Marca vinculada a " + target + "." + absorb;
+  if (!plan.conflicts.length) {
+    applyGroupChange(plan.state, mark.id, plan.target.id, notice);
+    return;
+  }
+
+  const dialog = $("group-conflict");
+  pendingGroup = { plan, markId: mark.id, review };
+  $("group-conflict-title").textContent = "Unir " + ref(plan.source.id) + " a " + target;
+  $("group-conflict-content").textContent =
+    describeFinding(plan.target) + "\n\n" + describeFinding(plan.source);
+  dialog.returnValue = "cancel";
+  dialog.showModal();
+};
+$("group-conflict").addEventListener("close", (event) => {
+  const pending = pendingGroup;
+  pendingGroup = null;
+  if (!pending || pending.review !== review || event.target.returnValue !== "merge") return;
+  const { plan, markId } = pending;
+  applyGroupChange(
+    plan.state, markId, plan.target.id, "Apontamentos unidos em " + ref(plan.target.id) + ".",
+  );
+});
+$("group-release").onclick = () => {
+  const mark = selectedMark();
+  if (!mark || mark.findingId === null) return;
+  applyGroupChange(
+    releaseMarks(review, mark.findingId, mark.id), mark.id, null,
+    "Marca solta. Os textos continuam em " + ref(mark.findingId) + ".",
+  );
+};
+$("group-release-all").onclick = () => {
+  if (selected === null) return;
+  applyGroupChange(
+    releaseMarks(review, selected), null, selected,
+    "Grupo desfeito. As marcas ficaram livres e os textos continuam em " + ref(selected) + ".",
+  );
+};
+$("group-start").onclick = () => {
+  const mark = selectedMark();
+  if (!mark) return;
+  try {
+    const next = startFinding(review, mark.id);
+    if (next) applyGroupChange(
+      next, mark.id, next.lastFindingId, "Apontamento " + ref(next.lastFindingId) + " criado.",
+    );
+  } catch (error) {
+    message(error.message);
+  }
+};
+
 $("save-mark-style").onclick = () => {
   const mark = selectedMark();
   if (mark) library.capturePreset(mark);
@@ -427,7 +543,7 @@ function cancelPlacement() {
 }
 $("cancel-placement").onclick = cancelPlacement;
 window.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || $("tool-library").open) return;
+  if (event.key !== "Escape" || $("tool-library").open || $("group-conflict").open) return;
   if (placement) cancelPlacement();
   else if (pointerId !== undefined) {
     event.preventDefault();

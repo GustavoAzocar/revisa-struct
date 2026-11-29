@@ -413,3 +413,33 @@ body.busy main {
     grid-column: span 2;
   }
 }
+
+#mark-group {
+  border-top: 1px solid #d9d2c7;
+  margin-top: 15px;
+}
+#group-target {
+  min-width: 0;
+  width: 100%;
+}
+#group-release-all {
+  margin-top: 8px;
+}
+#group-conflict {
+  max-width: min(550px, calc(100% - 32px));
+  border: 1px solid #c9c0b1;
+  border-radius: 10px;
+  background: #fffdf8;
+  color: inherit;
+}
+#group-conflict::backdrop {
+  background: #28251f75;
+}
+#group-conflict-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 10px;
+  background: #f7f5ef;
+}
