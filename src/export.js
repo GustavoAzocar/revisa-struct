@@ -17,9 +17,21 @@ const png = (c) =>
     ),
   );
 
-async function appendReport(out, source, items) {
+function groupMarks(marks, key) {
+  const groups = new Map();
+  for (const mark of marks) {
+    const value = mark[key];
+    if (!groups.has(value)) groups.set(value, []);
+    groups.get(value).push(mark);
+  }
+  return groups;
+}
+
+async function appendReport(out, source, review) {
+  if (!review.findings.length) return;
   // Embedded image pages retain arbitrary Unicode comments and their original line breaks.
-  let sheet, ctx, y;
+  let sheet, ctx, y, preview;
+  let lastPage = 0;
   function newPage() {
     sheet = canvas(1000, 1414);
     ctx = sheet.getContext("2d");
@@ -64,37 +76,27 @@ async function appendReport(out, source, items) {
       await line(row.trimEnd());
     }
   }
-  newPage();
-  let lastPage = 0,
-    preview;
-  for (const item of items) {
-    if (y > 1050) await flush();
-    await line(
-      ref(item.id) +
-        "  ·  Página " +
-        item.page +
-        "  ·  " +
-        item.kind +
-        "  ·  " +
-        item.status,
-    );
-    if (lastPage !== item.page) {
-      const page = await source.getPage(item.page),
+  async function crop(pageNumber, marks) {
+    if (lastPage !== pageNumber) {
+      const page = await source.getPage(pageNumber),
         base = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({
         scale: 1500 / Math.max(base.width, base.height),
       });
       preview = canvas(viewport.width, viewport.height);
-      await page.render({ canvasContext: preview.getContext("2d"), viewport })
-        .promise;
-      lastPage = item.page;
+      await page.render({
+        canvasContext: preview.getContext("2d"),
+        viewport,
+      }).promise;
+      lastPage = pageNumber;
     }
     const sample = canvas(preview.width, preview.height),
       sc = sample.getContext("2d");
     sc.drawImage(preview, 0, 0);
-    paint(sc, item, sample.width, sample.height);
-    const xs = item.points.map((p) => p[0] * sample.width),
-      ys = item.points.map((p) => p[1] * sample.height);
+    for (const mark of marks) paint(sc, mark, sample.width, sample.height);
+    const points = marks.flatMap((mark) => mark.points);
+    const xs = points.map(([x]) => x * sample.width),
+      ys = points.map(([, y]) => y * sample.height);
     const range = (values) =>
       values.reduce(
         ([a, b], v) => [Math.min(v, a), Math.max(v, b)],
@@ -109,40 +111,50 @@ async function appendReport(out, source, items) {
     const scale = Math.min(850 / w, 160 / h, 1.4);
     ctx.drawImage(sample, left, top, w, h, 64, y, w * scale, h * scale);
     y += h * scale + 30;
-    if (item.author) await paragraph("Autor: " + item.author);
-    if (item.comment) await paragraph(item.comment);
-    if (item.reply) await paragraph("Resposta: " + item.reply);
+  }
+  newPage();
+  const byFinding = groupMarks(review.marks, "findingId");
+  for (const finding of review.findings) {
+    if (y > 1050) await flush();
+    const marks = byFinding.get(finding.id) ?? [];
+    const heading = [ref(finding.id), "Página " + finding.page];
+    if (marks.length === 1) heading.push(marks[0].kind);
+    await line([...heading, finding.status].join("  ·  "));
+    const byPage = groupMarks(marks, "page");
+    for (const [page, pageMarks] of byPage) {
+      if (y > 1120) await flush();
+      if (byPage.size > 1 || page !== finding.page)
+        await line("Recorte da página " + page);
+      await crop(page, pageMarks);
+    }
+    if (finding.author) await paragraph("Autor: " + finding.author);
+    if (finding.comment) await paragraph(finding.comment);
+    if (finding.reply) await paragraph("Resposta: " + finding.reply);
     y += 22;
   }
-  if (items.length) await flush();
+  await flush();
 }
 
 export async function annotated(bytes, source, review) {
   const out = await window.PDFLib.PDFDocument.load(bytes);
-  const byPage = new Map();
-  for (const item of review.items) {
-    if (!byPage.has(item.page)) byPage.set(item.page, []);
-    byPage.get(item.page).push(item);
-  }
-  for (const [number, items] of byPage) {
+  const byPage = groupMarks(review.marks, "page");
+  for (const [number, marks] of byPage) {
     const page = await source.getPage(number),
       v = page.getViewport({ scale: 1 });
     const scale = Math.min(3, 3000 / Math.max(v.width, v.height));
     const layer = canvas(v.width * scale, v.height * scale),
       ctx = layer.getContext("2d");
-    for (const item of items) paint(ctx, item, layer.width, layer.height);
+    for (const mark of marks) paint(ctx, mark, layer.width, layer.height);
     const img = await out.embedPng(await png(layer)),
       [x, y] = v.convertToPdfPoint(0, v.height);
-    out
-      .getPage(number - 1)
-      .drawImage(img, {
-        x,
-        y,
-        width: v.width / page.userUnit,
-        height: v.height / page.userUnit,
-        rotate: window.PDFLib.degrees(page.rotate),
-      });
+    out.getPage(number - 1).drawImage(img, {
+      x,
+      y,
+      width: v.width / page.userUnit,
+      height: v.height / page.userUnit,
+      rotate: window.PDFLib.degrees(page.rotate),
+    });
   }
-  await appendReport(out, source, review.items);
+  await appendReport(out, source, review);
   return new Blob([await out.save()], { type: "application/pdf" });
 }

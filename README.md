@@ -6,6 +6,35 @@ Revisor local de PDFs do OpenStruct para pranchas, memórias de cálculo e outro
 
 Abra um PDF, selecione uma ferramenta e marque a página. Registre autor, comentário, resposta e situação no painel de apontamentos. Salve em `.revisa` para transportar o PDF original e continuar editando. Exporte o PDF comentado para compartilhar as marcações e um relatório ilustrado. O original é preservado.
 
+## Formato .revisa
+
+O arquivo começa com 8 bytes ASCII que identificam a versão. Os 4 bytes seguintes guardam o comprimento do JSON em bytes, como inteiro sem sinal em ordem big-endian. Depois vêm o JSON em UTF-8 e os bytes originais do PDF até o fim do arquivo.
+
+O formato `REVISA02` guarda os apontamentos e a geometria separadamente.
+
+```json
+{
+  "name": "Prancha.pdf",
+  "lastFindingId": 7,
+  "lastMarkId": 13,
+  "findings": [
+    { "id": 7, "page": 2, "author": "Lúcia", "comment": "Conferir a ancoragem", "reply": "", "status": "Aberto" }
+  ],
+  "marks": [
+    { "id": 11, "findingId": 7, "page": 2, "kind": "Nuvem", "points": [[0.1, 0.2], [0.3, 0.4]] },
+    { "id": 12, "findingId": 7, "page": 2, "kind": "Seta", "points": [[0.5, 0.3], [0.3, 0.4]] },
+    { "id": 13, "findingId": null, "page": 3, "kind": "Seta", "points": [[0.2, 0.2], [0.3, 0.3]] }
+  ]
+}
+```
+
+- Um apontamento tem página principal, autor, comentário, resposta e situação. Seu `id` define a referência que aparece no painel e no relatório, como `R-07`. Ele pode ter várias marcas, inclusive em outras páginas, ou ficar sem marcas.
+- Uma marca tem seu próprio `id` e página. O campo `findingId` liga a marca a um apontamento ou contém `null` quando ela é livre. O PDF exportado inclui as marcas livres e o relatório lista os apontamentos.
+- As páginas começam em 1. Os pontos são frações de 0 a 1, com origem no canto superior esquerdo da área visível da página após aplicar seu recorte e sua rotação.
+- Cada contador guarda o maior ID atribuído no seu conjunto. Novos IDs partem do contador correspondente, inclusive depois de excluir ou desfazer e reabrir a revisão.
+
+Arquivos `REVISA01` da 0.1.0 são convertidos em memória ao abrir. Cada item passa a ser um apontamento e uma marca vinculada, com o mesmo número, página e conteúdo. Ao salvar, o aplicativo grava em `REVISA02`. Para continuar usando a 0.1.0 com a mesma revisão, mantenha uma cópia do arquivo `REVISA01`.
+
 ## Desenvolvimento
 
 Use Node 22.13+ e npm. Execute `npm ci`, `npm run check` e `npm run build`. Para usar no navegador, execute `npm run dev`. A versão desktop utiliza Tauri 2. Com os pré-requisitos do Tauri instalados, execute `npm run desktop:dev` ou `npm run desktop:build`.
