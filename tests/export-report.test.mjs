@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createCanvas } from "@napi-rs/canvas";
+import * as PDFLib from "pdf-lib";
+import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
+import * as exports from "../src/export.js";
+
+const testPdf = async () => {
+  const original = await PDFLib.PDFDocument.create();
+  for (const [number, size] of [[1, [620, 480]], [2, [780, 600]]]) {
+    original.addPage(size).drawText("ORIGINAL " + number, { x: 32, y: 424 });
+  }
+  return original.save();
+};
+
+function loadPdf(t, bytes) {
+  const task = getDocument({
+    data: new Uint8Array(bytes),
+    standardFontDataUrl: fileURLToPath(new URL("../node_modules/pdfjs-dist/standard_fonts", import.meta.url)) + "/",
+  });
+  t.after(() => task.destroy());
+  return task.promise;
+}
+
+async function inspectPages(t, bytes) {
+  const pdf = await loadPdf(t, bytes);
+  const pages = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const { items } = await page.getTextContent();
+    pages.push({ page, items: items.filter((item) => "str" in item) });
+  }
+  return pages;
+}
+
+const contents = (pages) =>
+  pages.flatMap(({ items }) => items.map(({ str }) => str)).join(" ");
+
+test("relatório conserva texto pesquisável, comentário paginado e recorte nas duas saídas", async (t) => {
+  t.mock.method(globalThis, "fetch", async (path) => {
+    const file = String(path).split("/").at(-1);
+    assert.match(file, /^LiberationSans-(Regular|Bold)\.ttf$/);
+    return new Response(await readFile(new URL(
+      "../node_modules/pdfjs-dist/standard_fonts/" + file,
+      import.meta.url,
+    )));
+  });
+  globalThis.document = { createElement: () => createCanvas(1, 1) };
+  globalThis.window = { PDFLib, requestAnimationFrame: setImmediate };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+
+  const bytes = await testPdf();
+  const source = await loadPdf(t, bytes);
+  const longComment = Array.from({ length: 110 }, (_, i) =>
+    "Linha " + (i + 1) + " · ação Ø γ: conferir armadura, cobrimento e recorte de revisão.",
+  ).join("\n");
+  const review = {
+    name: "Revisão de ensaio.pdf",
+    findings: [{
+      id: 7,
+      page: 2,
+      status: "Respondido",
+      author: "Lúcia Gonçalves",
+      comment: longComment,
+      reply: "Resposta final com ação, Ø e γ.",
+    }, {
+      id: 8,
+      page: 1,
+      status: "Aberto",
+      author: "",
+      comment: "PalavraSemEspaços".repeat(65),
+      reply: "Última resposta no relatório.\nMarca gráfica fora da fonte: 📐",
+    }],
+    marks: [{
+      id: 1,
+      findingId: 7,
+      kind: "Destaque",
+      page: 2,
+      points: [[0.02, 0.02], [0.11, 0.1]],
+    }, {
+      id: 2,
+      findingId: 7,
+      kind: "Retângulo",
+      page: 2,
+      points: [[0.88, 0.90], [0.99, 0.99]],
+    }, {
+      id: 3,
+      findingId: 8,
+      kind: "Retângulo",
+      page: 1,
+      points: [[0, 0], [1, 1]],
+    }],
+  };
+
+  const annotated = await exports.annotated(bytes, source, review);
+  const annotatedPages = await inspectPages(t, await annotated.arrayBuffer());
+  assert.match(contents(annotatedPages.slice(2)), /R-07.*Respondido.*Lúcia Gonçalves.*ação Ø γ/u);
+  assert.equal(contents(annotatedPages.slice(0, 2)), "ORIGINAL 1 ORIGINAL 2");
+
+  const standalone = await exports.report(source, review);
+  const reportPages = await inspectPages(t, await standalone.arrayBuffer());
+  assert.ok(reportPages.length > 2);
+  assert.equal(annotatedPages.length, reportPages.length + 2);
+  assert.equal(contents(annotatedPages.slice(2)), contents(reportPages));
+  assert.doesNotMatch(contents(reportPages), /ORIGINAL/);
+  assert.match(contents(reportPages), /Linha 110.*Resposta final com ação, Ø e γ/u);
+  assert.ok(contents(reportPages).replaceAll(" ", "").includes("PalavraSemEspaços".repeat(65)));
+  assert.match(contents(reportPages), /Última resposta no relatório/u);
+
+  const crops = await Promise.all(reportPages.map(({ page }) => page.getOperatorList()));
+  const images = crops.flatMap(({ fnArray, argsArray }) =>
+    argsArray.filter((_, i) => fnArray[i] === OPS.paintImageXObject),
+  );
+  assert.equal(images.length, 4, "dois recortes do grupo, um recorte parcial e uma linha rasterizada");
+  assert.ok(images.slice(0, 2).every(([, width]) => width < 420),
+    "marcas distantes no grupo ficam em recortes individuais");
+  assert.ok(images[2][1] < 1500, "a marca individual que abrange a folha recebe recorte parcial");
+  assert.match(contents(reportPages), /Recorte parcial da marca na página 1/u);
+  assert.doesNotMatch(contents(reportPages), /Marca gráfica fora da fonte/);
+  for (const { page, items } of reportPages) {
+    for (const { transform: [, , , , x, y], width, height } of items) {
+      assert.ok(x >= 35 && x + width <= page.view[2] - 35, "texto respeita margens laterais");
+      assert.ok(y >= 22 && y + height <= page.view[3] - 25, "texto respeita margens verticais");
+    }
+  }
+});
+
+test("relatório avulso sem apontamentos explica o estado vazio", async (t) => {
+  t.mock.method(globalThis, "fetch", async (path) => new Response(await readFile(new URL(
+    "../node_modules/pdfjs-dist/standard_fonts/" + String(path).split("/").at(-1),
+    import.meta.url,
+  ))));
+  globalThis.window = { PDFLib };
+  t.after(() => delete globalThis.window);
+  const review = { name: "Revisão vazia", findings: [], marks: [] };
+  const out = await exports.report(undefined, review);
+  const pages = await inspectPages(t, await out.arrayBuffer());
+  assert.equal(pages.length, 1);
+  assert.match(contents(pages), /Nenhum apontamento nesta revisão/u);
+  const commented = await exports.annotated(await testPdf(), undefined, review);
+  const originalPages = await inspectPages(t, await commented.arrayBuffer());
+  assert.equal(contents(originalPages), "ORIGINAL 1 ORIGINAL 2");
+});

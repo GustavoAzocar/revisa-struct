@@ -49,6 +49,9 @@ nav,
   align-items: center;
   gap: 10px;
 }
+nav {
+  flex-wrap: wrap;
+}
 header {
   justify-content: space-between;
   background: #fffdf8;
@@ -372,9 +375,6 @@ body.busy main {
     max-height: 220px;
     object-fit: cover;
     object-position: 50% 30%;
-  }
-  nav {
-    flex-wrap: wrap;
   }
 }
 .split.comparing {

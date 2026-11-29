@@ -12,7 +12,7 @@ import {
 } from "./review.js";
 import { filterFindings, findingAuthors, findingLocation } from "./finding-list.js";
 import { choose, deliver } from "./io.js";
-import { annotated } from "./export.js";
+import { annotated, report } from "./export.js";
 import { placeModel } from "./library.js";
 import { connectLibrary } from "./library-panel.js";
 const pdfModule = "/vendor/pdfjs/pdf.min.mjs";
@@ -333,7 +333,7 @@ async function load(input) {
   $("page").max = doc.numPages;
   $("welcome").hidden = true;
   $("workspace").hidden = false;
-  $("save").disabled = $("export").disabled = false;
+  $("save").disabled = $("export").disabled = $("export-report").disabled = false;
   selectFinding(null);
   await show(1);
   await old?.destroy();
@@ -623,6 +623,13 @@ $("export").onclick = () =>
       )
     )
       message("PDF comentado exportado.");
+    else message("Exportação cancelada.");
+  });
+$("export-report").onclick = () =>
+  run(async () => {
+    message("Preparando relatório avulso…");
+    if (await deliver(await report(doc, review), stem() + "-relatorio.pdf", sourcePath))
+      message("Relatório avulso exportado.");
     else message("Exportação cancelada.");
   });
 window.addEventListener("beforeunload", (e) => {
