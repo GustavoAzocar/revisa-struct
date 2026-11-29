@@ -47,10 +47,11 @@
               <option>Mão</option>
             </select></label
           ><button id="toggle-thumbnails" type="button" aria-controls="document-navigation" aria-expanded="false">Miniaturas</button>
+          <button id="toggle-outline" type="button" aria-controls="document-navigation" aria-expanded="false" hidden>Sumário</button>
           <button id="undo">Desfazer</button
           ><button id="prev" aria-label="Página anterior">‹</button
           ><label>Página <input type="number" id="page" min="1" /></label
-          ><span id="total"></span
+          ><span id="total"></span><span id="page-label" hidden></span
           ><button id="next" aria-label="Próxima página">›</button
           ><label
             >Zoom
@@ -125,7 +126,8 @@
         <div class="split">
           <div id="viewer">
             <section id="document-navigation" aria-label="Navegação do PDF" hidden>
-              <div id="thumbnail-list" aria-label="Miniaturas de páginas"></div>
+              <div id="thumbnail-list" aria-label="Miniaturas de páginas" hidden></div>
+              <div id="outline-list" aria-label="Sumário do PDF" hidden></div>
             </section>
             <div id="scroll">
               <div id="paper">

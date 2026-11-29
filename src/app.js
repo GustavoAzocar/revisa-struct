@@ -13,6 +13,7 @@ import {
 import { createThumbnails } from "./thumbnails.js";
 import { anchoredScroll, clampZoom, connectViewport, viewScale } from "./viewport-controls.js";
 import { queryTerm, searchDocument } from "./text-search.js";
+import { outlineList, outlinePage, pageLabel } from "./document-navigation.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
 import { placeModel } from "./library.js";
@@ -23,12 +24,53 @@ pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
 const $ = (id) => document.getElementById(id);
 const message = (s) => ($("message").textContent = s);
 const thumbnails = createThumbnails($("thumbnail-list"), (page) => show(page));
-$("toggle-thumbnails").onclick = () => {
-  const panel = $("document-navigation");
-  panel.hidden = !panel.hidden;
-  $("toggle-thumbnails").setAttribute("aria-expanded", String(!panel.hidden));
-  thumbnails.setVisible(!panel.hidden);
-};
+let navigation = null, pageLabels, outlineRequest = 0;
+
+function setNavigation(mode) {
+  navigation = mode;
+  $("document-navigation").hidden = !mode;
+  $("thumbnail-list").hidden = mode !== "thumbnails";
+  $("outline-list").hidden = mode !== "outline";
+  $("toggle-thumbnails").setAttribute("aria-expanded", String(mode === "thumbnails"));
+  $("toggle-outline").setAttribute("aria-expanded", String(mode === "outline"));
+  thumbnails.setVisible(mode === "thumbnails");
+}
+$("toggle-thumbnails").onclick = () =>
+  setNavigation(navigation === "thumbnails" ? null : "thumbnails");
+$("toggle-outline").onclick = () =>
+  setNavigation(navigation === "outline" ? null : "outline");
+
+function updatePageLabel() {
+  const label = pageLabel(pageLabels, pageNo);
+  $("page-label").textContent = label ? "Rótulo " + label : "";
+  $("page-label").hidden = !label;
+}
+
+function loadNavigation(source) {
+  pageLabels = null;
+  updatePageLabel();
+  if (navigation === "outline") setNavigation(null);
+  $("toggle-outline").hidden = true;
+  $("outline-list").replaceChildren();
+  source.getPageLabels().then((labels) => {
+    if (doc !== source) return;
+    pageLabels = labels;
+    thumbnails.setLabels(labels);
+    updatePageLabel();
+  }).catch(() => {});
+  source.getOutline().then((items) => {
+    if (doc !== source || !items?.length) return;
+    const tree = outlineList(items, async (dest) => {
+      const request = ++outlineRequest;
+      const page = await outlinePage(source, dest);
+      if (doc !== source || request !== outlineRequest) return;
+      if (page) show(page);
+      else message("Destino indisponível no PDF.");
+    });
+    $("outline-list").append(tree);
+    $("toggle-outline").hidden = false;
+  }).catch(() => {});
+}
 let doc,
   bytes,
   review,
@@ -212,6 +254,7 @@ function refreshMarks() {
 async function show(n) {
   if (!doc) return;
   const token = ++version;
+  outlineRequest++;
   ready = false;
   drawing = null;
   placementPreview = null;
@@ -222,6 +265,7 @@ async function show(n) {
   thumbnails.setPage(pageNo);
   refreshFindingMarks();
   $("page").value = pageNo;
+  updatePageLabel();
   $("prev").disabled = pageNo <= 1;
   $("next").disabled = pageNo >= doc.numPages;
   try {
@@ -320,6 +364,7 @@ async function load(input) {
   displayedPage = 0;
   pendingZoom = null;
   thumbnails.setDocument(next);
+  loadNavigation(next);
   bytes = data.pdf;
   review = data.review;
   sourcePath = saved ? null : input.path;
