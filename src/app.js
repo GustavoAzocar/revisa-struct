@@ -20,6 +20,7 @@ import {
   selectionHandles,
 } from "./mark-edit.js";
 import { linkMark, releaseMarks, startFinding } from "./mark-groups.js";
+import { createReviewHistory, snapshotReview } from "./review-history.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
 import { placeModel } from "./library.js";
@@ -35,7 +36,6 @@ let doc,
   review,
   pageNo = 1,
   selected = null,
-  dirty = false,
   sourcePath,
   version = 0,
   drawing,
@@ -47,7 +47,7 @@ let doc,
   placementPreview,
   editingField,
   pendingGroup,
-  history = [],
+  history = createReviewHistory(),
   busy = false;
 let width = 0,
   height = 0,
@@ -58,6 +58,7 @@ for (const s of statuses)
 async function run(fn) {
   if (busy) return;
   cancelPointer();
+  finishField();
   busy = true;
   document.body.classList.add("busy");
   document.querySelector("main").inert = true;
@@ -72,16 +73,10 @@ async function run(fn) {
   }
 }
 function changed() {
-  dirty = true;
-  $("name").textContent = review.name + " •";
+  $("name").textContent = review.name + (history.dirty ? " •" : "");
 }
-function snapshot() {
-  const { findings, marks } = review;
-  return structuredClone({ findings, marks });
-}
-function remember(state = snapshot()) {
-  history.push(state);
-  if (history.length > 50) history.shift();
+function remember(state = snapshotReview(review)) {
+  history.record(state);
 }
 function primaryMark(finding) {
   return review.marks.find(
@@ -108,9 +103,9 @@ function refreshFindingMarks() {
   refreshGroupControls();
 }
 function selectFinding(finding, mark = finding && primaryMark(finding)) {
+  finishField();
   selected = finding?.id ?? null;
   activeMarkId = mark?.id ?? null;
-  editingField = null;
   const target = $("mark-target").options[2];
   target.textContent = finding
     ? "Adicionar a " + ref(finding.id)
@@ -134,7 +129,8 @@ function list() {
     (finding) => filter === "Todas" || finding.status === filter,
   );
   $("list").replaceChildren();
-  $("undo").disabled = history.length === 0;
+  $("undo").disabled = !history.canUndo;
+  $("redo").disabled = !history.canRedo;
   if (!findings.length) {
     const p = document.createElement("p");
     p.textContent = "Nenhum apontamento nesta lista.";
@@ -260,7 +256,7 @@ async function show(n) {
 async function load(input) {
   if (
     !input ||
-    (dirty && !confirm("Descartar as alterações que ainda não foram salvas?"))
+    (history.dirty && !confirm("Descartar as alterações que ainda não foram salvas?"))
   )
     return;
   const saved = input.name.toLowerCase().endsWith(".revisa");
@@ -291,8 +287,7 @@ async function load(input) {
   bytes = data.pdf;
   review = data.review;
   sourcePath = saved ? null : input.path;
-  history = [];
-  dirty = false;
+  history = createReviewHistory();
   cancelPointer();
   $("filter").value = "Todas";
   $("mark-target").value = "new";
@@ -458,6 +453,7 @@ $("group-target").onchange = () => {
   $("group-link").disabled = !$("group-target").value;
 };
 $("group-link").onclick = () => {
+  finishField();
   const mark = selectedMark();
   if (!mark) return;
   const plan = linkMark(review, mark.id, Number($("group-target").value));
@@ -530,6 +526,12 @@ $("apply-mark-style").onclick = () => {
     );
     return;
   }
+  const style = mark.style ?? defaultStyle(mark.kind);
+  if (
+    style.color.toLowerCase() === tool.style.color &&
+    style.width === tool.style.width &&
+    style.opacity === tool.style.opacity
+  ) return;
   remember();
   mark.style = tool.style;
   changed();
@@ -543,14 +545,31 @@ function cancelPlacement() {
 }
 $("cancel-placement").onclick = cancelPlacement;
 window.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || $("tool-library").open || $("group-conflict").open) return;
-  if (placement) cancelPlacement();
-  else if (pointerId !== undefined) {
-    event.preventDefault();
-    const editing = Boolean(editingMark);
-    cancelPointer();
-    message(editing ? "Ajuste cancelado." : "Marcação cancelada.");
+  if (!doc || busy || document.querySelector("dialog[open]")) return;
+  if (event.key === "Escape") {
+    if (placement) cancelPlacement();
+    else if (pointerId !== undefined) {
+      event.preventDefault();
+      const editing = Boolean(editingMark);
+      cancelPointer();
+      message(editing ? "Ajuste cancelado." : "Marcação cancelada.");
+    } else if (editingField) {
+      event.preventDefault();
+      const { element } = editingField;
+      finishField(true);
+      element.blur();
+      message("Edição de texto cancelada.");
+    }
+    return;
   }
+  if (
+    !(event.ctrlKey || event.metaKey) || event.altKey ||
+    event.target.matches?.("input, textarea, select") || event.target.isContentEditable
+  ) return;
+  const key = event.key.toLowerCase();
+  if (key !== "z" && key !== "y") return;
+  event.preventDefault();
+  applyHistory(key === "y" || event.shiftKey ? "redo" : "undo");
 });
 function pagePoint(e) {
   const r = marksLayer.getBoundingClientRect();
@@ -620,7 +639,8 @@ function calloutBox([x, y]) {
 }
 function commitMarks(marks, target, fields = {}) {
   try {
-    const before = snapshot();
+    finishField();
+    const before = snapshotReview(review);
     const finding = appendMarks(review, pageNo, marks, target, fields);
     remember(before);
     changed();
@@ -722,21 +742,34 @@ marksLayer.onpointerup = (e) => {
   }
   refreshMarks();
 };
-for (const key of ["author", "comment", "reply", "status"]) {
-  $(key).onfocus = $(key).onblur = () => {
-    editingField = null;
+function writeField(finding, key, value) {
+  if (!finding || finding[key] === value) return;
+  remember();
+  finding[key] = value;
+  changed();
+  list();
+}
+
+function finishField(cancel = false) {
+  if (!editingField) return;
+  const { finding, key, element } = editingField;
+  editingField = null;
+  if (cancel) element.value = finding[key];
+  else writeField(finding, key, element.value);
+}
+
+for (const key of ["author", "comment", "reply"]) {
+  const element = $(key);
+  element.onfocus = () => {
+    const finding = review.findings.find(({ id }) => id === selected);
+    if (finding) editingField = { finding, key, element };
   };
-  $(key).oninput = () => {
-    const finding = review.findings.find((finding) => finding.id === selected);
-    if (finding && finding[key] !== $(key).value) {
-      if (editingField !== key) remember();
-      editingField = key;
-      finding[key] = $(key).value;
-      changed();
-      list();
-    }
+  element.onblur = () => {
+    if (editingField?.element === element) finishField();
   };
 }
+$("status").onchange = () =>
+  writeField(review.findings.find(({ id }) => id === selected), "status", $("status").value);
 $("filter").onchange = () => {
   cancelPointer();
   selectFinding(null);
@@ -745,6 +778,7 @@ $("filter").onchange = () => {
 $("delete").onclick = () => {
   if (selected === null) return;
   cancelPointer();
+  finishField();
   remember();
   review.findings = review.findings.filter(
     (finding) => finding.id !== selected,
@@ -754,21 +788,23 @@ $("delete").onclick = () => {
   selectFinding(null);
   refreshMarks();
 };
-$("undo").onclick = () => {
-  if (!history.length) return;
+function applyHistory(action) {
   cancelPointer();
-  // Keep the counters so an undone reference is never assigned to a different item.
-  Object.assign(review, history.pop());
+  finishField();
+  if (!history[action](review)) return;
   changed();
   selectFinding(null);
   refreshMarks();
-};
+  message(action === "undo" ? "Alteração desfeita." : "Alteração refeita.");
+}
+$("undo").onclick = () => applyHistory("undo");
+$("redo").onclick = () => applyHistory("redo");
 const stem = () => review.name.replace(/\.pdf$/i, "");
 $("save").onclick = () =>
   run(async () => {
     if (await deliver(pack(bytes, review), stem() + ".revisa", sourcePath)) {
-      dirty = false;
-      $("name").textContent = review.name;
+      history.markSaved();
+      changed();
       message("Revisão salva com o PDF original e os apontamentos.");
     }
   });
@@ -786,7 +822,9 @@ $("export").onclick = () =>
     else message("Exportação cancelada.");
   });
 window.addEventListener("beforeunload", (e) => {
-  if (dirty) {
+  const pendingText = editingField &&
+    editingField.element.value !== editingField.finding[editingField.key];
+  if (history.dirty || pendingText) {
     e.preventDefault();
     e.returnValue = "";
   }
