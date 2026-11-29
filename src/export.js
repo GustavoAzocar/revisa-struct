@@ -126,6 +126,9 @@ async function appendReport(out, source, review) {
       if (byPage.size > 1 || page !== finding.page)
         await line("Recorte da página " + page);
       await crop(page, pageMarks);
+      for (const mark of pageMarks) {
+        if (mark.textAnchor) await paragraph("Trecho citado · " + mark.textAnchor.quote);
+      }
     }
     if (finding.author) await paragraph("Autor: " + finding.author);
     if (finding.comment) await paragraph(finding.comment);
