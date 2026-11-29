@@ -6,6 +6,15 @@ Revisor local de PDFs do OpenStruct para pranchas, memórias de cálculo e outro
 
 Abra um PDF, selecione uma ferramenta e marque a página. Registre autor, comentário, resposta e situação no painel de apontamentos. Salve em `.revisa` para transportar o PDF original e continuar editando. Exporte o PDF comentado para compartilhar as marcações e um relatório ilustrado. O original é preservado.
 
+## Biblioteca de ferramentas
+
+- Escolha uma ferramenta de desenho e ajuste sua aparência. Em **Biblioteca**, use **Guardar estilo da ferramenta**. Para reutilizar a aparência de uma marca de um apontamento, selecione a marca no painel e use **Guardar estilo na biblioteca**.
+- Para guardar uma composição, desenhe a primeira marca em **Novo apontamento** e use **Adicionar a R-…** para os próximos traços. Para criar uma chamada, arraste da ponta da seta até a posição da caixa. Em **Biblioteca**, escolha **Guardar modelo do apontamento**. As marcas da página atual formam o modelo. Opcionalmente, digite um comentário padrão e inclua os textos das chamadas.
+- Para reaplicar um estilo, abra a biblioteca e selecione o item. Para usar um modelo, selecione-o e clique na folha para posicionar o primeiro ponto da composição. Cada aplicação cria um apontamento novo. Autor, respostas e situação começam como em uma revisão nova.
+- A biblioteca é local ao perfil. Use **Exportar kit** e **Importar kit** para transferir a lista ordenada entre instalações. A importação apresenta os itens antes de salvar. Para nomes em conflito, é possível manter, substituir ou importar com outro nome.
+
+O kit `.revisakit` é JSON UTF-8 com `format: "revisastruct-kit"`, `version: 1` e a lista `items`. Modelos guardam geometria relativa ao primeiro ponto, em unidades do menor lado da página visível, e os textos escolhidos. A biblioteca ocupa até 1 MiB e é armazenada independentemente dos arquivos `.revisa`.
+
 ## Formato .revisa
 
 O arquivo começa com 8 bytes ASCII que identificam a versão. Os 4 bytes seguintes guardam o comprimento do JSON em bytes, como inteiro sem sinal em ordem big-endian. Depois vêm o JSON em UTF-8 e os bytes originais do PDF até o fim do arquivo.
@@ -30,6 +39,7 @@ O formato `REVISA02` guarda os apontamentos e a geometria separadamente.
 
 - Um apontamento tem página principal, autor, comentário, resposta e situação. Seu `id` define a referência que aparece no painel e no relatório, como `R-07`. Ele pode ter várias marcas, inclusive em outras páginas, ou ficar sem marcas.
 - Uma marca tem seu próprio `id` e página. O campo `findingId` liga a marca a um apontamento ou contém `null` quando ela é livre. O PDF exportado inclui as marcas livres e o relatório lista os apontamentos.
+- A aparência opcional `style` guarda a cor hexadecimal, a espessura e a opacidade de cada marca. Em uma `Chamada`, `points` guarda a ponta e os dois cantos da caixa de texto. O campo `text` guarda o conteúdo da caixa. Marcas antigas usam a aparência padrão da ferramenta.
 - As páginas começam em 1. Os pontos são frações de 0 a 1, com origem no canto superior esquerdo da área visível da página após aplicar seu recorte e sua rotação.
 - Cada contador guarda o maior ID atribuído no seu conjunto. Novos IDs partem do contador correspondente, inclusive depois de excluir ou desfazer e reabrir a revisão.
 

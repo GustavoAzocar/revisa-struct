@@ -18,7 +18,8 @@
       <nav>
         <button id="open" class="primary">Abrir documento</button
         ><button id="save" disabled>Salvar revisão</button
-        ><button id="export" disabled>Exportar PDF</button>
+        ><button id="export" disabled>Exportar PDF</button
+        ><button id="open-library">Biblioteca</button>
       </nav>
     </header>
     <input hidden type="file" id="file" accept=".pdf,.revisa" />
@@ -61,6 +62,49 @@
             </select></label
           >
         </div>
+        <div class="toolbar drawing-options" id="drawing-options" hidden>
+          <label>
+            Destino
+            <select id="mark-target">
+              <option value="new">Novo apontamento</option>
+              <option value="free">Marca livre</option>
+              <option value="selected" disabled>Apontamento selecionado</option>
+            </select>
+          </label>
+          <label
+            >Cor <input id="mark-color" type="color" value="#c53418"
+          /></label>
+          <label id="mark-width-label">
+            Espessura
+            <input
+              id="mark-width"
+              type="number"
+              min="0.5"
+              max="12"
+              step="0.1"
+              value="2.1"
+            />
+          </label>
+          <label>
+            Opacidade (%)
+            <input
+              id="mark-opacity"
+              type="number"
+              min="5"
+              max="100"
+              step="any"
+              value="100"
+            />
+          </label>
+          <label id="callout-text-label" hidden>
+            Texto da chamada
+            <textarea id="callout-text" rows="2" maxlength="250"></textarea>
+          </label>
+        </div>
+        <div class="toolbar" id="placement-options" hidden>
+          <span id="placement-name"></span>
+          <button id="cancel-placement">Cancelar colocação</button>
+        </div>
         <div class="toolbar">
           <input
             type="search"
@@ -101,13 +145,77 @@
               ><label
                 >Comentário<textarea id="comment" rows="3"></textarea></label
               ><label>Resposta<textarea id="reply" rows="2"></textarea></label
-              ><label>Situação<select id="status"></select></label
-              ><button type="button" id="delete">Excluir apontamento</button>
+              ><label>Situação<select id="status"></select></label>
+              <div id="finding-marks" hidden>
+                <label>
+                  Marca nesta página
+                  <select id="finding-mark"></select>
+                </label>
+                <div class="finding-mark-actions">
+                  <button type="button" id="save-mark-style">
+                    Guardar estilo na biblioteca
+                  </button>
+                  <button type="button" id="apply-mark-style">
+                    Aplicar aparência atual
+                  </button>
+                </div>
+              </div>
+              <button type="button" id="delete">Excluir apontamento</button>
             </form>
           </aside>
         </div>
       </section>
     </main>
+    <dialog id="tool-library" aria-labelledby="library-title">
+      <div class="library-heading">
+        <h2 id="library-title">Biblioteca de ferramentas</h2>
+        <button id="close-library">Fechar</button>
+      </div>
+      <div class="library-actions">
+        <button id="save-preset">Guardar estilo da ferramenta</button>
+        <button id="save-model">Guardar modelo do apontamento</button>
+        <button id="import-kit">Importar kit</button>
+        <button id="export-kit">Exportar kit</button>
+      </div>
+      <p id="library-notice" role="status" hidden></p>
+      <form id="library-edit" hidden>
+        <h3 id="library-edit-title"></h3>
+        <label>Nome <input required id="library-name" maxlength="80" /></label>
+        <label id="model-comment-label" hidden>
+          Comentário padrão do novo apontamento
+          <textarea id="model-comment" maxlength="2000" rows="3"></textarea>
+        </label>
+        <label id="model-callouts-label" hidden>
+          <input type="checkbox" id="model-callouts" />
+          Incluir o texto das chamadas
+        </label>
+        <div class="library-actions">
+          <button class="primary" type="submit">Salvar item</button>
+          <button type="button" id="cancel-library-edit">Cancelar</button>
+        </div>
+      </form>
+      <form id="kit-preview" hidden>
+        <h3>Prévia da importação</h3>
+        <ul id="kit-items"></ul>
+        <label id="kit-conflict-label" hidden>
+          Para nomes já existentes
+          <select id="kit-conflict">
+            <option value="keep">Manter os itens da biblioteca</option>
+            <option value="replace">Substituir pelos itens do kit</option>
+            <option value="copy">Importar também com um novo nome</option>
+          </select>
+        </label>
+        <div class="library-actions">
+          <button class="primary" type="submit">Confirmar importação</button>
+          <button type="button" id="cancel-import">Cancelar</button>
+        </div>
+      </form>
+      <ol id="library-items" aria-label="Itens da biblioteca"></ol>
+      <p id="empty-library" hidden>
+        Guarde um estilo ou modelo, ou importe um kit.
+      </p>
+      <input type="file" hidden id="kit-file" accept=".revisakit,.json" />
+    </dialog>
     <footer id="message" role="status">
       PDF e revisão ficam no seu dispositivo.
     </footer>

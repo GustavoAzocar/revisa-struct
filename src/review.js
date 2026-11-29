@@ -1,6 +1,7 @@
 export const kinds = [
   "Nota",
   "Seta",
+  "Chamada",
   "Retângulo",
   "Destaque",
   "Nuvem",
@@ -25,6 +26,83 @@ export function createReview(name) {
 
 const positiveInteger = (value) => Number.isSafeInteger(value) && value > 0;
 const validCounter = (value) => Number.isSafeInteger(value) && value >= 0;
+export const calloutTextLimit = 250;
+
+export function defaultStyle(kind) {
+  const color =
+    kind === "Destaque" ? "#ffc000" : kind === "Nota" ? "#a72e1b" : "#c53418";
+  return { color, width: 2.1, opacity: kind === "Destaque" ? 0.32 : 1 };
+}
+
+export function validStyle(style) {
+  return (
+    typeof style?.color === "string" &&
+    /^#[0-9a-f]{6}$/i.test(style.color) &&
+    Number.isFinite(style.width) &&
+    style.width >= 0.5 &&
+    style.width <= 12 &&
+    Number.isFinite(style.opacity) &&
+    style.opacity >= 0.05 &&
+    style.opacity <= 1
+  );
+}
+
+export function validCalloutBox(points) {
+  return (
+    points.length === 3 &&
+    points[2][0] > points[1][0] &&
+    points[2][1] > points[1][1]
+  );
+}
+
+export function appendMarks(
+  review,
+  page,
+  marks,
+  target,
+  { author = "", comment = "" } = {},
+) {
+  if (!marks.length)
+    throw Error("O lançamento precisa de pelo menos uma marca.");
+  const newFinding = target === "new";
+  const findingId = newFinding ? review.lastFindingId + 1 : target;
+  const lastMarkId = review.lastMarkId + marks.length;
+  if (
+    !Number.isSafeInteger(lastMarkId) ||
+    (findingId !== null && !positiveInteger(findingId))
+  )
+    throw Error(
+      "A revisão atingiu o limite de numeração de marcas ou apontamentos.",
+    );
+  let finding = null;
+  if (newFinding) {
+    finding = {
+      id: findingId,
+      page,
+      author,
+      comment,
+      reply: "",
+      status: "Aberto",
+    };
+  } else if (findingId !== null) {
+    finding = review.findings.find((item) => item.id === findingId);
+    if (!finding)
+      throw Error("Selecione um apontamento para vincular as marcas.");
+  }
+  const created = marks.map((mark, index) => ({
+    ...mark,
+    id: review.lastMarkId + index + 1,
+    page,
+    findingId,
+  }));
+  if (newFinding) {
+    review.findings.push(finding);
+    review.lastFindingId = findingId;
+  }
+  review.marks.push(...created);
+  review.lastMarkId = lastMarkId;
+  return finding;
+}
 
 function validateReview(review) {
   if (
@@ -84,6 +162,15 @@ function validateReview(review) {
       throw Error(
         "A marca " + mark.id + " faz referência a um apontamento inexistente.",
       );
+    if (mark.style !== undefined && !validStyle(mark.style))
+      throw Error("Aparência inválida na marca " + mark.id + ".");
+    if (
+      mark.kind === "Chamada" &&
+      (!validCalloutBox(mark.points) ||
+        typeof mark.text !== "string" ||
+        mark.text.length > calloutTextLimit)
+    )
+      throw Error("Caixa ou texto inválido na chamada " + mark.id + ".");
     markIds.add(mark.id);
   }
 }
@@ -137,20 +224,82 @@ export function ref(id) {
   return "R-" + String(id).padStart(2, "0");
 }
 
+function arrow(ctx, x, y, ex, ey, unit) {
+  const angle = Math.atan2(ey - y, ex - x);
+  ctx.moveTo(x, y);
+  ctx.lineTo(ex, ey);
+  for (const offset of [-0.48, 0.48]) {
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(
+      ex - 12 * unit * Math.cos(angle + offset),
+      ey - 12 * unit * Math.sin(angle + offset),
+    );
+  }
+  ctx.stroke();
+}
+
+function paintCallout(ctx, points, text, unit) {
+  const [[x, y], [left, top], [right, bottom]] = points;
+  const nearX = Math.max(left, Math.min(right, x));
+  const nearY = Math.max(top, Math.min(bottom, y));
+  if (nearX !== x || nearY !== y) arrow(ctx, nearX, nearY, x, y, unit);
+  const width = right - left,
+    height = bottom - top;
+  const padding = Math.min(6 * unit, width / 8, height / 8);
+  const availableWidth = width - 2 * padding;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#fffdf8";
+  ctx.fillRect(left, top, width, height);
+  ctx.restore();
+  ctx.strokeRect(left, top, width, height);
+  ctx.save();
+  ctx.font = 12 * unit + "px sans-serif";
+  const lines = text.split(/\r?\n/).flatMap((paragraph) => {
+    const rows = [""];
+    for (const word of paragraph.trim().split(/\s+/)) {
+      const row = rows.at(-1);
+      const candidate = row ? row + " " + word : word;
+      if (row && ctx.measureText(candidate).width > availableWidth)
+        rows.push(word);
+      else rows[rows.length - 1] = candidate;
+    }
+    return rows;
+  });
+  const size = Math.min(
+    12 * unit,
+    (height - 2 * padding) / (lines.length * 1.2),
+  );
+  ctx.font = size + "px sans-serif";
+  ctx.fillStyle = "#28251f";
+  ctx.textBaseline = "top";
+  ctx.globalAlpha = 1;
+  lines.forEach((line, index) =>
+    ctx.fillText(
+      line,
+      left + padding,
+      top + padding + index * size * 1.2,
+      availableWidth,
+    ),
+  );
+  ctx.restore();
+}
+
 // All positions are fractions of the displayed, rotated crop box.
 export function paint(ctx, mark, width, height) {
   const points = mark.points.map(([x, y]) => [x * width, y * height]);
   const [x, y] = points[0],
     [ex, ey] = points.at(-1);
   const unit = Math.max(0.65, Math.min(width, height) / 680);
+  const style = mark.style ?? defaultStyle(mark.kind);
   ctx.save();
-  ctx.strokeStyle = ctx.fillStyle = "#c53418";
-  ctx.lineWidth = 2.1 * unit;
+  ctx.strokeStyle = ctx.fillStyle = style.color;
+  ctx.globalAlpha = style.opacity;
+  ctx.lineWidth = style.width * unit;
   ctx.lineJoin = ctx.lineCap = "round";
   ctx.beginPath();
   switch (mark.kind) {
     case "Destaque":
-      ctx.fillStyle = "rgba(255,192,0,.32)";
       ctx.fillRect(x, y, ex - x, ey - y);
       break;
     case "Retângulo":
@@ -182,20 +331,12 @@ export function paint(ctx, mark, width, height) {
       ctx.stroke();
       break;
     }
-    case "Seta": {
-      const angle = Math.atan2(ey - y, ex - x);
-      ctx.moveTo(x, y);
-      ctx.lineTo(ex, ey);
-      for (const offset of [-0.48, 0.48]) {
-        ctx.moveTo(ex, ey);
-        ctx.lineTo(
-          ex - 12 * unit * Math.cos(angle + offset),
-          ey - 12 * unit * Math.sin(angle + offset),
-        );
-      }
-      ctx.stroke();
+    case "Seta":
+      arrow(ctx, x, y, ex, ey, unit);
       break;
-    }
+    case "Chamada":
+      paintCallout(ctx, points, mark.text, unit);
+      break;
     case "Caneta":
       ctx.moveTo(x, y);
       points.forEach(([px, py]) => ctx.lineTo(px, py));
@@ -203,14 +344,24 @@ export function paint(ctx, mark, width, height) {
       break;
   }
   if (mark.findingId !== null || mark.kind === "Nota") {
+    const badgeOpacity = mark.kind === "Nota" ? style.opacity : 1;
+    const badgeColor = mark.kind === "Nota" ? style.color : "#a72e1b";
+    ctx.globalAlpha = badgeOpacity;
     ctx.font = "bold " + 11 * unit + "px sans-serif";
     const label = mark.findingId === null ? "Nota" : ref(mark.findingId);
     const w = ctx.measureText(label).width + 8 * unit;
     const lx = Math.max(0, Math.min(x, width - w)),
       ly = Math.max(0, Math.min(y - 17 * unit, height - 17 * unit));
-    ctx.fillStyle = "#a72e1b";
+    ctx.fillStyle = badgeColor;
     ctx.fillRect(lx, ly, w, 17 * unit);
-    ctx.fillStyle = "white";
+    ctx.globalAlpha = 1;
+    const bg = parseInt(badgeColor.slice(1), 16);
+    const luminance =
+      0.299 * (bg >> 16) + 0.587 * ((bg >> 8) & 255) + 0.114 * (bg & 255);
+    ctx.fillStyle =
+      luminance * badgeOpacity + 255 * (1 - badgeOpacity) > 150
+        ? "#28251f"
+        : "white";
     ctx.fillText(label, lx + 4 * unit, ly + 12 * unit);
   }
   ctx.restore();
