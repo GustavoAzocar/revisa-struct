@@ -48,3 +48,9 @@ Arquivos `REVISA01` da 0.1.0 são convertidos em memória ao abrir. Cada item pa
 ## Desenvolvimento
 
 Use Node 22.13+ e npm. Execute `npm ci`, `npm run check` e `npm run build`. Para usar no navegador, execute `npm run dev`. A versão desktop utiliza Tauri 2. Com os pré-requisitos do Tauri instalados, execute `npm run desktop:dev` ou `npm run desktop:build`.
+
+## Teste de exportação
+
+Instale o Poppler com `pdftoppm` e `pdftotext` no PATH (pacote `poppler-utils` no Ubuntu). Depois de `npm ci`, execute `npm run check:export`. A mesma checagem roda no GitHub Actions.
+
+O teste gera um PDF com folhas A1 e A4, recortes deslocados e rotações de 0°, 90°, 180° e 270°. Compara a ponta visível de cada seta com o alvo do PDF original. O limite é de 4 px a 72 dpi efetivos (cerca de 1,41 mm), incluindo a espessura da ponta e a rasterização. Em páginas com `UserUnit`, a escala efetiva é calculada com a largura rasterizada e a dimensão física da folha. O teste também compara o texto extraído e confirma que os bytes de origem permanecem idênticos.
