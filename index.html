@@ -53,8 +53,10 @@
             >Ferramenta
             <select id="tool">
               <option>Ler</option>
+              <option>Selecionar</option>
             </select></label
-          ><button id="undo">Desfazer</button
+          ><button id="undo" title="Ctrl+Z">Desfazer</button
+          ><button id="redo" title="Ctrl+Shift+Z">Refazer</button
           ><button id="prev" aria-label="Página anterior">‹</button
           ><label>Página <input type="number" id="page" min="1" /></label
           ><span id="total"></span
@@ -120,7 +122,8 @@
             aria-label="Buscar no PDF"
             id="query"
             placeholder="Buscar texto no PDF"
-          /><button id="find">Localizar página</button
+          /><button id="find">Localizar página</button>
+          ><button id="comment-selection" disabled>Comentar seleção de texto</button
           ><button id="compare">Comparar com outro PDF</button
           ><input type="file" accept=".pdf" hidden id="otherFile" />
         </div>
@@ -179,6 +182,10 @@
                 >Comentário<textarea id="comment" rows="3"></textarea></label
               ><label>Resposta<textarea id="reply" rows="2"></textarea></label
               ><label>Situação<select id="status"></select></label>
+              <section id="finding-quotes" aria-label="Trechos citados" hidden>
+                <h4>Trechos citados</h4>
+                <ul id="quote-list"></ul>
+              </section>
               <div id="finding-marks" hidden>
                 <label>
                   Marca nesta página
@@ -195,6 +202,18 @@
               </div>
               <button type="button" id="delete">Excluir apontamento</button>
             </form>
+            <section id="mark-group" aria-label="Grupo de marcas" hidden>
+              <h3 id="group-summary"></h3>
+              <div id="mark-group-controls">
+                <label>Vincular marca a <select id="group-target"></select></label>
+                <div class="finding-mark-actions">
+                  <button type="button" id="group-link" disabled>Vincular</button>
+                  <button type="button" id="group-release">Soltar marca</button>
+                  <button type="button" id="group-start" hidden>Criar apontamento</button>
+                </div>
+              </div>
+              <button type="button" id="group-release-all" hidden>Soltar todas as marcas</button>
+            </section>
           </aside>
         </div>
       </section>
@@ -248,6 +267,15 @@
         Guarde um estilo ou modelo, ou importe um kit.
       </p>
       <input type="file" hidden id="kit-file" accept=".revisakit,.json" />
+    </dialog>
+    <dialog id="group-conflict" aria-labelledby="group-conflict-title">
+      <h2 id="group-conflict-title"></h2>
+      <p>Os autores, comentários e respostas serão reunidos no destino. Se as duas situações já tiverem sido atualizadas, a do destino será mantida e a anterior aparecerá no comentário.</p>
+      <div id="group-conflict-content"></div>
+      <form method="dialog" class="finding-mark-actions">
+        <button value="cancel" autofocus>Cancelar</button>
+        <button value="merge" class="primary">Combinar e unir</button>
+      </form>
     </dialog>
     <footer id="message" role="status">
       PDF e revisão ficam no seu dispositivo.

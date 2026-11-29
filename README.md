@@ -47,6 +47,16 @@ O formato `REVISA02` guarda os apontamentos e a geometria separadamente.
 
 Arquivos `REVISA01` da 0.1.0 são convertidos em memória ao abrir. Cada item passa a ser um apontamento e uma marca vinculada, com o mesmo número, página e conteúdo. Ao salvar, o aplicativo grava em `REVISA02`. Para continuar usando a 0.1.0 com a mesma revisão, mantenha uma cópia do arquivo `REVISA01`.
 
+Quando a revisão contém um destaque criado pela seleção de texto, o arquivo usa `REVISA03`. A marca do tipo `Destaque` inclui `textAnchor.quote` com a citação e `textAnchor.rects` com os recortes `[esquerda, topo, direita, base]` em frações da página exibida. A versão lê normalmente os arquivos `REVISA01` e `REVISA02`. Uma revisão sem destaque de texto continua sendo gravada em `REVISA02`.
+
+Para comentar texto, selecione o trecho no modo **Ler** e clique em **Comentar seleção de texto**. Em páginas digitalizadas, a ferramenta **Destaque** continua disponível para marcar uma região.
+
 ## Desenvolvimento
 
 Use Node 22.13+ e npm. Execute `npm ci`, `npm run check` e `npm run build`. Para usar no navegador, execute `npm run dev`. A versão desktop utiliza Tauri 2. Com os pré-requisitos do Tauri instalados, execute `npm run desktop:dev` ou `npm run desktop:build`.
+
+## Teste de exportação
+
+Instale o Poppler com `pdftoppm` e `pdftotext` no PATH (pacote `poppler-utils` no Ubuntu). Depois de `npm ci`, execute `npm run check:export`. A mesma checagem roda no GitHub Actions.
+
+O teste gera um PDF com folhas A1 e A4, recortes deslocados e rotações de 0°, 90°, 180° e 270°. Compara a ponta visível de cada seta com o alvo do PDF original. O limite é de 4 px a 72 dpi efetivos (cerca de 1,41 mm), incluindo a espessura da ponta e a rasterização. Em páginas com `UserUnit`, a escala efetiva é calculada com a largura rasterizada e a dimensão física da folha. O teste também compara o texto extraído e confirma que os bytes de origem permanecem idênticos.

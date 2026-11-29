@@ -20,12 +20,23 @@ export function filterFindings(
     marks.filter((mark) => mark.page === page && mark.findingId !== null)
       .map(({ findingId }) => findingId),
   );
+  const quotesByFinding = new Map();
+  if (terms.length) {
+    for (const { findingId, textAnchor } of marks) {
+      if (findingId === null || !textAnchor) continue;
+      if (!quotesByFinding.has(findingId)) quotesByFinding.set(findingId, []);
+      quotesByFinding.get(findingId).push(textAnchor.quote);
+    }
+  }
   const matching = findings.filter((finding) => {
     if (onPage && finding.page !== page && !onPage.has(finding.id)) return false;
     if (author !== null && authorName(finding) !== author) return false;
     if (status !== null && finding.status !== status) return false;
     if (!terms.length) return true;
-    const text = fold([ref(finding.id), finding.author, finding.comment, finding.reply].join(" "));
+    const text = fold([
+      ref(finding.id), finding.author, finding.comment, finding.reply,
+      ...(quotesByFinding.get(finding.id) ?? []),
+    ].join(" "));
     return terms.every((term) =>
       typeof term === "number" ? finding.id === term : text.includes(term),
     );

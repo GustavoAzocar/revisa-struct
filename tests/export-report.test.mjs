@@ -82,6 +82,10 @@ test("relatório conserva texto pesquisável, comentário paginado e recorte nas
       kind: "Destaque",
       page: 2,
       points: [[0.02, 0.02], [0.11, 0.1]],
+      textAnchor: {
+        quote: "Trecho da equação γ",
+        rects: [[0.02, 0.02, 0.11, 0.04], [0.02, 0.08, 0.08, 0.1]],
+      },
     }, {
       id: 2,
       findingId: 7,
@@ -108,6 +112,7 @@ test("relatório conserva texto pesquisável, comentário paginado e recorte nas
   assert.equal(annotatedPages.length, reportPages.length + 2);
   assert.equal(contents(annotatedPages.slice(2)), contents(reportPages));
   assert.doesNotMatch(contents(reportPages), /ORIGINAL/);
+  assert.match(contents(reportPages), /Trecho citado · Trecho da equação γ/u);
   assert.match(contents(reportPages), /Linha 110.*Resposta final com ação, Ø e γ/u);
   assert.ok(contents(reportPages).replaceAll(" ", "").includes("PalavraSemEspaços".repeat(65)));
   assert.match(contents(reportPages), /Última resposta no relatório/u);

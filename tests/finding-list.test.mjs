@@ -13,8 +13,8 @@ const list = [
   finding(9, 1, "Lúcia", "Precisa de revisão"),
 ];
 const marks = [
-  { findingId: null, page: 1, points: [[0.5, 0.5]] },
-  { findingId: 7, page: 2, points: [[0.5, 0.5], [0.75, 0.75]] },
+  { findingId: null, page: 1, points: [[0.5, 0.5]], textAnchor: { quote: "Nota livre" } },
+  { findingId: 7, page: 2, points: [[0.5, 0.5], [0.75, 0.75]], textAnchor: { quote: "Coeficiente de dilatação" } },
   { findingId: 7, page: 3, points: [[0.125, 0.25], [0.375, 0.5]] },
 ];
 const search = (filters) => filterFindings(list, marks, filters).map(({ id }) => id);
@@ -25,6 +25,8 @@ test("busca a referência exata e encontra comentário, resposta e autor sem ace
   assert.deepEqual(search({ query: "lucia revisao" }), [9]);
   assert.deepEqual(search({ query: "ancoragem concluida" }), [7]);
   assert.deepEqual(search({ query: "ana" }), [7, 11, 70]);
+  assert.deepEqual(search({ query: "coeficiente dilatacao", page: 2 }), [7]);
+  assert.deepEqual(search({ query: "nota livre" }), []);
 });
 
 test("combina autor exato, folha e situação e inclui as folhas do grupo", () => {
