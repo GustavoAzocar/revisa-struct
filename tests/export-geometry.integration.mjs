@@ -179,6 +179,11 @@ test("preserva posição das setas, texto e PDF original na exportação", async
     const font = join(fontDirectory, `LiberationSans-${variant}.ttf`);
     assert.ok(GlobalFonts.registerFromPath(font, "sans-serif"));
   }
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const match = /^\/vendor\/pdfjs\/standard_fonts\/(LiberationSans-(?:Regular|Bold)\.ttf)$/.exec(String(url));
+    assert.ok(match, "A exportação deve carregar uma fonte local do relatório");
+    return new Response(readFileSync(join(fontDirectory, match[1])));
+  });
   const task = getDocument({
     data: Uint8Array.from(pdf),
     standardFontDataUrl: fontDirectory + "/",

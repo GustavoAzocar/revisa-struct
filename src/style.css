@@ -49,6 +49,9 @@ nav,
   align-items: center;
   gap: 10px;
 }
+nav {
+  flex-wrap: wrap;
+}
 header {
   justify-content: space-between;
   background: #fffdf8;
@@ -178,6 +181,37 @@ aside label {
 }
 textarea {
   resize: vertical;
+}
+.finding-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.finding-filters label {
+  min-width: 0;
+  margin: 0;
+}
+.finding-filters input,
+.finding-filters select {
+  min-width: 0;
+  width: 100%;
+}
+.finding-search {
+  grid-column: 1 / -1;
+}
+.finding-results {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 10px 0;
+  color: #524b42;
+  font-size: 13px;
+}
+.finding-results button {
+  padding: 4px 7px;
 }
 #list button {
   display: block;
@@ -341,9 +375,6 @@ body.busy main {
     max-height: 220px;
     object-fit: cover;
     object-position: 50% 30%;
-  }
-  nav {
-    flex-wrap: wrap;
   }
 }
 .split.comparing {

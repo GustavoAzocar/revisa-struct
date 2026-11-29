@@ -4,7 +4,9 @@ Revisor local de PDFs do OpenStruct para pranchas, memórias de cálculo e outro
 
 ## Uso
 
-Abra um PDF, selecione uma ferramenta e marque a página. Registre autor, comentário, resposta e situação no painel de apontamentos. Salve em `.revisa` para transportar o PDF original e continuar editando. Exporte o PDF comentado para compartilhar as marcações e um relatório ilustrado. O original é preservado.
+Abra um PDF, selecione uma ferramenta e marque a página. Registre autor, comentário, resposta e situação no painel de apontamentos. Salve em `.revisa` para transportar o PDF original e continuar editando. Use **Exportar PDF comentado** para compartilhar as pranchas com marcações e o relatório de apontamentos anexo. **Exportar relatório avulso** gera somente o relatório, com os apontamentos e seus recortes. O PDF de origem é preservado.
+
+O texto do relatório usa Liberation Sans incorporada, com suporte pesquisável a acentos, Ø, γ e outros caracteres presentes na fonte. Quando uma linha contém glifos externos à fonte, ela é renderizada como imagem com as fontes do dispositivo e fica fora da busca e da seleção. Os recortes são imagens nas duas saídas. Marcas distantes que, reunidas, ocupariam toda a folha recebem recortes individuais. Uma marca que cobre a folha tem seu recorte parcial identificado.
 
 ## Biblioteca de ferramentas
 

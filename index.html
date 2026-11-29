@@ -18,7 +18,16 @@
       <nav>
         <button id="open" class="primary">Abrir documento</button
         ><button id="save" disabled>Salvar revisão</button
-        ><button id="export" disabled>Exportar PDF</button
+        ><button
+          id="export"
+          title="Inclui as pranchas marcadas e o relatório dos apontamentos."
+          disabled
+        >Exportar PDF comentado</button
+        ><button
+          id="export-report"
+          title="Inclui os apontamentos e seus recortes."
+          disabled
+        >Exportar relatório avulso</button
         ><button id="open-library">Biblioteca</button>
       </nav>
     </header>
@@ -136,11 +145,35 @@
           </section>
           <aside>
             <h2>Apontamentos</h2>
-            <label
-              >Filtrar por situação<select id="filter">
-                <option>Todas</option>
-              </select></label
-            >
+            <div class="finding-filters">
+              <label class="finding-search">
+                Buscar apontamentos
+                <input id="finding-search" type="search" placeholder="R-07, autor ou texto" />
+              </label>
+              <label>
+                Autor
+                <select id="finding-author"><option value="">Todos</option></select>
+              </label>
+              <label>
+                Página
+                <input id="finding-page" type="number" min="1" step="1" inputmode="numeric" placeholder="Todas" />
+              </label>
+              <label>
+                Situação
+                <select id="filter"><option>Todas</option></select>
+              </label>
+              <label>
+                Ordenar por
+                <select id="finding-sort">
+                  <option value="id">Número</option>
+                  <option value="page">Página</option>
+                </select>
+              </label>
+            </div>
+            <div class="finding-results">
+              <span id="finding-count" role="status"></span>
+              <button id="clear-finding-filters" type="button" disabled>Limpar filtros</button>
+            </div>
             <div id="list"></div>
             <form id="editor" hidden>
               <h3 id="itemTitle"></h3>
