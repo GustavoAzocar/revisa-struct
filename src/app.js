@@ -14,6 +14,7 @@ import { createThumbnails } from "./thumbnails.js";
 import { anchoredScroll, clampZoom, connectViewport, viewScale } from "./viewport-controls.js";
 import { queryTerm, searchDocument } from "./text-search.js";
 import { outlineList, outlinePage, pageLabel } from "./document-navigation.js";
+import { createRenderSlot, rasterScale, releaseCanvas } from "./render-jobs.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
 import { placeModel } from "./library.js";
@@ -78,7 +79,6 @@ let doc,
   selected = null,
   dirty = false,
   sourcePath,
-  version = 0,
   drawing,
   drawingTarget,
   placement,
@@ -94,6 +94,8 @@ let width = 0,
   pendingZoom,
   zoomFrame;
 const viewerScroll = $("scroll");
+const pageRender = createRenderSlot();
+const comparisonRender = createRenderSlot();
 const viewportCursor = connectViewport({
   area: viewerScroll,
   paper: $("paper"),
@@ -218,7 +220,7 @@ function list() {
     b.classList.toggle("active", finding.id === selected);
     b.onclick = async () => {
       selectFinding(finding);
-      await show(finding.page);
+      if (!(await show(finding.page)) || selected !== finding.id) return;
       const [x, y] = primaryMark(finding)?.points[0] ?? [0, 0],
         area = $("scroll");
       area.scrollTo({
@@ -253,80 +255,89 @@ function refreshMarks() {
 }
 async function show(n) {
   if (!doc) return;
-  const token = ++version;
+  const job = pageRender.start();
   outlineRequest++;
+  const source = doc;
   ready = false;
   drawing = null;
   placementPreview = null;
   renderedText = null;
   $("find-overlay").replaceChildren();
-  pageNo = Math.min(Math.max(1, Math.round(Number(n) || 1)), doc.numPages);
-  if (pendingZoom?.page !== pageNo) pendingZoom = null;
-  thumbnails.setPage(pageNo);
+  pageNo = Math.min(Math.max(1, Math.round(Number(n) || 1)), source.numPages);
+  const number = pageNo;
+  if (pendingZoom?.page !== number) pendingZoom = null;
+  thumbnails.setPage(number);
   refreshFindingMarks();
-  $("page").value = pageNo;
+  $("page").value = number;
   updatePageLabel();
-  $("prev").disabled = pageNo <= 1;
-  $("next").disabled = pageNo >= doc.numPages;
+  $("prev").disabled = number <= 1;
+  $("next").disabled = number >= source.numPages;
+
+  let canvas;
   try {
-    const page = await doc.getPage(pageNo);
-    if (token !== version) return;
+    const page = await source.getPage(number);
+    if (!job.active) return;
     const base = page.getViewport({ scale: 1 });
     const zoom = viewScale($("zoom").value, base, {
       width: viewerScroll.clientWidth,
       height: viewerScroll.clientHeight,
     });
     const requestedZoom = pendingZoom;
-    const css = page.getViewport({ scale: zoom }),
-      px = Math.min(
-        devicePixelRatio || 1,
-        3600 / Math.max(css.width, css.height),
-      );
-    const viewport = page.getViewport({ scale: zoom * px }),
-      c = document.createElement("canvas");
-    c.width = Math.ceil(viewport.width);
-    c.height = Math.ceil(viewport.height);
-    await page.render({ canvasContext: c.getContext("2d"), viewport }).promise;
-    if (token !== version) return;
-    width = css.width;
-    height = css.height;
-    c.id = "pageCanvas";
-    $("pageCanvas").replaceWith(c);
-    const layer = $("marks");
-    for (const el of [c, layer, $("paper")]) {
-      el.style.width = width + "px";
-      el.style.height = height + "px";
-    }
-    layer.width = c.width;
-    layer.height = c.height;
-    refreshMarks();
-    ready = true;
-    displayedPage = pageNo;
-    appliedZoom = zoom;
-    if (requestedZoom && requestedZoom === pendingZoom) {
-      viewerScroll.scrollTo(anchoredScroll(requestedZoom.anchor, $("paper").getBoundingClientRect(), {
-        left: viewerScroll.scrollLeft, top: viewerScroll.scrollTop,
-      }));
-      pendingZoom = null;
-    }
-    document.querySelector(".textLayer")?.remove();
+    const css = page.getViewport({ scale: zoom });
+    const px = rasterScale(css.width, css.height, devicePixelRatio || 1);
+    const viewport = page.getViewport({ scale: zoom * px });
+    canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    await job.wait(page.render({ canvasContext: canvas.getContext("2d"), viewport }));
+    if (!job.active) return;
+
+    const paper = $("paper");
     const text = document.createElement("div");
     text.className = "textLayer";
     text.style.setProperty("--total-scale-factor", zoom * page.userUnit);
     text.style.setProperty("--scale-round-x", "1px");
     text.style.setProperty("--scale-round-y", "1px");
-    layer.before(text);
     const textLayer = new pdfjs.TextLayer({
       textContentSource: page.streamTextContent(),
       container: text,
       viewport: css,
     });
-    await textLayer.render();
-    if (token !== version) return;
-    renderedText = { page: pageNo, divs: textLayer.textDivs };
+    await job.wait(textLayer, textLayer.render());
+    if (!job.active) return;
+
+    width = css.width;
+    height = css.height;
+    const old = $("pageCanvas");
+    canvas.id = "pageCanvas";
+    old.replaceWith(canvas);
+    releaseCanvas(old);
+    const marks = $("marks");
+    paper.querySelector(".textLayer")?.remove();
+    marks.before(text);
+    for (const el of [canvas, marks, paper]) {
+      el.style.width = width + "px";
+      el.style.height = height + "px";
+    }
+    marks.width = canvas.width;
+    marks.height = canvas.height;
+    refreshMarks();
+    ready = true;
+    displayedPage = number;
+    appliedZoom = zoom;
+    if (requestedZoom && requestedZoom === pendingZoom) {
+      viewerScroll.scrollTo(anchoredScroll(requestedZoom.anchor, paper.getBoundingClientRect(), {
+        left: viewerScroll.scrollLeft, top: viewerScroll.scrollTop,
+      }));
+      pendingZoom = null;
+    }
+    renderedText = { page: number, divs: textLayer.textDivs };
     paintSearch();
-  } catch (e) {
-    if (token === version) message("Falha ao exibir página: " + e.message);
+    return true;
+  } catch (error) {
+    if (job.active) message("Falha ao exibir página: " + error.message);
+  } finally {
+    if (canvas && !canvas.isConnected) releaseCanvas(canvas);
   }
 }
 async function load(input) {
@@ -357,9 +368,12 @@ async function load(input) {
   }
   clearSearch("Digite o texto a localizar.");
   $("query").value = "";
-  await closeComparison();
+  const closingComparison = closeComparison();
   const old = doc;
-  version++;
+  pageRender.cancel();
+  releaseCanvas($("pageCanvas"));
+  releaseCanvas($("marks"));
+  $("paper").querySelector(".textLayer")?.remove();
   doc = next;
   displayedPage = 0;
   pendingZoom = null;
@@ -381,9 +395,8 @@ async function load(input) {
   $("workspace").hidden = false;
   $("save").disabled = $("export").disabled = false;
   selectFinding(null);
-  await show(1);
-  await old?.destroy();
   message("Documento aberto. Escolha uma ferramenta para marcar a página.");
+  await Promise.all([show(1), old?.destroy(), closingComparison]);
 }
 $("start").onclick = $("open").onclick = () =>
   run(async () => load(await choose($("file"))));
@@ -682,38 +695,44 @@ window.addEventListener("beforeunload", (e) => {
     e.returnValue = "";
   }
 });
-let comparison,
-  comparisonRender = 0;
+let comparison;
 async function drawComparison() {
-  if (!comparison) return;
-  const serial = ++comparisonRender;
+  const source = comparison;
+  if (!source) return;
+  const job = comparisonRender.start();
   const n = Math.max(
     1,
-    Math.min(
-      comparison.numPages,
-      Math.round(Number($("otherPage").value) || 1),
-    ),
+    Math.min(source.numPages, Math.round(Number($("otherPage").value) || 1)),
   );
   $("otherPage").value = n;
-  const page = await comparison.getPage(n),
-    base = page.getViewport({ scale: 1 });
-  const viewport = page.getViewport({
-    scale: 1500 / Math.max(base.width, base.height),
-  });
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(viewport.width);
-  canvas.height = Math.ceil(viewport.height);
-  await page.render({ canvasContext: canvas.getContext("2d"), viewport })
-    .promise;
-  if (serial === comparisonRender) {
+  let canvas;
+  try {
+    const page = await source.getPage(n);
+    if (!job.active) return;
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({
+      scale: 1500 / Math.max(base.width, base.height),
+    });
+    canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    await job.wait(page.render({ canvasContext: canvas.getContext("2d"), viewport }));
+    if (!job.active) return;
+    const old = $("otherCanvas");
     canvas.id = "otherCanvas";
-    $("otherCanvas").replaceWith(canvas);
+    old.replaceWith(canvas);
+    releaseCanvas(old);
+  } catch (error) {
+    if (job.active) message("Falha ao exibir a comparação: " + error.message);
+  } finally {
+    if (canvas && !canvas.isConnected) releaseCanvas(canvas);
   }
 }
 async function closeComparison() {
   const old = comparison;
   comparison = null;
-  comparisonRender++;
+  comparisonRender.cancel();
+  releaseCanvas($("otherCanvas"));
   $("comparison").hidden = true;
   document.querySelector(".split").classList.remove("comparing");
   await old?.destroy();
@@ -735,7 +754,7 @@ async function compare(input) {
   $("otherPage").value = Math.min(next.numPages, pageNo);
   $("comparison").hidden = false;
   document.querySelector(".split").classList.add("comparing");
-  await drawComparison();
+  drawComparison();
 }
 $("compare").onclick = () =>
   run(async () => compare(await choose($("otherFile"))));
@@ -749,7 +768,7 @@ $("otherFile").onchange = () =>
         bytes: new Uint8Array(await f.arrayBuffer()),
       });
   });
-$("otherPage").onchange = () => run(drawComparison);
+$("otherPage").onchange = drawComparison;
 $("closeCompare").onclick = () => run(closeComparison);
 let renderedText, searchTask, searchIndex = -1, revealResult;
 let searchResults = [];

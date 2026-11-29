@@ -1,3 +1,5 @@
+import { releaseCanvas } from "./render-jobs.js";
+
 export function createThumbnails(list, navigate) {
   let source, batch;
   let visible = false;
@@ -7,11 +9,8 @@ export function createThumbnails(list, navigate) {
   function dispose(row) {
     row.job?.task?.cancel();
     row.job = null;
-    const canvas = row.preview.firstChild;
-    if (canvas) {
-      canvas.remove();
-      canvas.width = canvas.height = 0;
-    }
+    releaseCanvas(row.preview.querySelector("canvas"));
+    row.preview.replaceChildren();
   }
 
   function clear() {
@@ -64,7 +63,7 @@ export function createThumbnails(list, navigate) {
     } catch {
       if (valid()) row.preview.textContent = "Prévia indisponível";
     } finally {
-      if (canvas && !canvas.isConnected) canvas.width = canvas.height = 0;
+      if (canvas && !canvas.isConnected) releaseCanvas(canvas);
       if (row.job === job) row.job = null;
       owner.running--;
       pump(owner);
