@@ -45,7 +45,8 @@
             <select id="tool">
               <option>Ler</option>
             </select></label
-          ><button id="undo">Desfazer</button
+          ><button id="toggle-thumbnails" type="button" aria-controls="document-navigation" aria-expanded="false">Miniaturas</button>
+          <button id="undo">Desfazer</button
           ><button id="prev" aria-label="Página anterior">‹</button
           ><label>Página <input type="number" id="page" min="1" /></label
           ><span id="total"></span
@@ -116,9 +117,14 @@
           ><input type="file" accept=".pdf" hidden id="otherFile" />
         </div>
         <div class="split">
-          <div id="scroll">
-            <div id="paper">
-              <canvas id="pageCanvas"></canvas><canvas id="marks"></canvas>
+          <div id="viewer">
+            <section id="document-navigation" aria-label="Navegação do PDF" hidden>
+              <div id="thumbnail-list" aria-label="Miniaturas de páginas"></div>
+            </section>
+            <div id="scroll">
+              <div id="paper">
+                <canvas id="pageCanvas"></canvas><canvas id="marks"></canvas>
+              </div>
             </div>
           </div>
           <section id="comparison" hidden>

@@ -10,6 +10,7 @@ import {
   defaultStyle,
   validStyle,
 } from "./review.js";
+import { createThumbnails } from "./thumbnails.js";
 import { choose, deliver } from "./io.js";
 import { annotated } from "./export.js";
 import { placeModel } from "./library.js";
@@ -19,6 +20,13 @@ const pdfjs = await import(/* @vite-ignore */ pdfModule);
 pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
 const $ = (id) => document.getElementById(id);
 const message = (s) => ($("message").textContent = s);
+const thumbnails = createThumbnails($("thumbnail-list"), (page) => show(page));
+$("toggle-thumbnails").onclick = () => {
+  const panel = $("document-navigation");
+  panel.hidden = !panel.hidden;
+  $("toggle-thumbnails").setAttribute("aria-expanded", String(!panel.hidden));
+  thumbnails.setVisible(!panel.hidden);
+};
 let doc,
   bytes,
   review,
@@ -174,6 +182,7 @@ async function show(n) {
   drawing = null;
   placementPreview = null;
   pageNo = Math.min(Math.max(1, Math.round(Number(n) || 1)), doc.numPages);
+  thumbnails.setPage(pageNo);
   refreshFindingMarks();
   $("page").value = pageNo;
   $("prev").disabled = pageNo <= 1;
@@ -257,6 +266,7 @@ async function load(input) {
   const old = doc;
   version++;
   doc = next;
+  thumbnails.setDocument(next);
   bytes = data.pdf;
   review = data.review;
   sourcePath = saved ? null : input.path;
