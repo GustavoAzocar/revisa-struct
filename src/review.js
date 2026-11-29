@@ -1,4 +1,5 @@
 import { validTextAnchor } from "./text-anchor.js";
+import { wrapCalloutText } from "./callout.js";
 
 export const kinds = [
   "Nota",
@@ -255,14 +256,15 @@ function traceCalloutArrow(ctx, points, unit) {
     traceArrow(ctx, nearX, nearY, x, y, unit);
 }
 
-function paintCallout(ctx, points, text, unit) {
+function paintCallout(ctx, points, text, unit, textUnit, label) {
   const [, [left, top], [right, bottom]] = points;
   ctx.beginPath();
   traceCalloutArrow(ctx, points, unit);
   ctx.stroke();
   const width = right - left,
     height = bottom - top;
-  const padding = Math.min(6 * unit, width / 8, height / 8);
+  const padding = Math.min(6 * textUnit, width / 8, height / 8);
+  const inset = label?.y === top ? Math.min(label.height, height / 3) : 0;
   const availableWidth = width - 2 * padding;
   ctx.save();
   ctx.globalAlpha = 1;
@@ -271,22 +273,16 @@ function paintCallout(ctx, points, text, unit) {
   ctx.restore();
   ctx.strokeRect(left, top, width, height);
   ctx.save();
-  ctx.font = 12 * unit + "px sans-serif";
-  const lines = text.split(/\r?\n/).flatMap((paragraph) => {
-    const rows = [""];
-    for (const word of paragraph.trim().split(/\s+/)) {
-      const row = rows.at(-1);
-      const candidate = row ? row + " " + word : word;
-      if (row && ctx.measureText(candidate).width > availableWidth)
-        rows.push(word);
-      else rows[rows.length - 1] = candidate;
-    }
-    return rows;
-  });
+  const preferredSize = 12 * textUnit;
+  ctx.font = preferredSize + "px sans-serif";
+  const lines = wrapCalloutText(text, availableWidth, (line) => ctx.measureText(line).width);
   const size = Math.min(
-    12 * unit,
-    (height - 2 * padding) / (lines.length * 1.2),
+    preferredSize,
+    (height - 2 * padding - inset) / (lines.length * 1.2),
   );
+  ctx.beginPath();
+  ctx.rect(left, top, width, height);
+  ctx.clip();
   ctx.font = size + "px sans-serif";
   ctx.fillStyle = "#28251f";
   ctx.textBaseline = "top";
@@ -295,7 +291,7 @@ function paintCallout(ctx, points, text, unit) {
     ctx.fillText(
       line,
       left + padding,
-      top + padding + index * size * 1.2,
+      top + inset + padding + index * size * 1.2,
       availableWidth,
     ),
   );
@@ -361,33 +357,37 @@ function traceMark(ctx, mark, points, unit, width, height) {
 // Points are fractions of the displayed, rotated crop box.
 function markLayout(ctx, mark, width, height) {
   const points = mark.points.map(([x, y]) => [x * width, y * height]);
-  const unit = Math.max(0.65, Math.min(width, height) / 680);
-  if (mark.findingId === null && mark.kind !== "Nota") return { points, unit };
-  const [x, y] = points[0];
+  const textUnit = Math.min(width, height) / 680;
+  const unit = Math.max(0.65, textUnit);
+  if (mark.findingId === null && mark.kind !== "Nota") return { points, unit, textUnit };
+  const isCallout = mark.kind === "Chamada";
+  const [x, y] = isCallout ? points[1] : points[0];
   ctx.font = "bold " + 11 * unit + "px sans-serif";
   const text = mark.findingId === null ? "Nota" : ref(mark.findingId);
   const w = ctx.measureText(text).width + 8 * unit;
   const h = 17 * unit;
+  const bottom = isCallout ? points[2][1] : y;
+  const badgeY = !isCallout || y >= h ? y - h : bottom + h <= height ? bottom : y;
   const label = {
     text,
     x: Math.max(0, Math.min(x, width - w)),
-    y: Math.max(0, Math.min(y - h, height - h)),
+    y: Math.max(0, Math.min(badgeY, height - h)),
     width: w,
     height: h,
   };
-  return { points, unit, label };
+  return { points, unit, textUnit, label };
 }
 
 export function paint(ctx, mark, width, height) {
   const style = mark.style ?? defaultStyle(mark.kind);
   ctx.save();
-  const { points, unit, label } = markLayout(ctx, mark, width, height);
+  const { points, unit, textUnit, label } = markLayout(ctx, mark, width, height);
   ctx.strokeStyle = ctx.fillStyle = style.color;
   ctx.globalAlpha = style.opacity;
   ctx.lineWidth = style.width * unit;
   ctx.lineJoin = ctx.lineCap = "round";
   if (mark.kind === "Chamada") {
-    paintCallout(ctx, points, mark.text, unit);
+    paintCallout(ctx, points, mark.text, unit, textUnit, label);
   } else {
     traceMark(ctx, mark, points, unit, width, height);
     if (mark.kind === "Destaque") ctx.fill();

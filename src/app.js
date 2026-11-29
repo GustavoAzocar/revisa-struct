@@ -21,6 +21,7 @@ import {
   selectionHandles,
 } from "./mark-edit.js";
 import { linkMark, releaseMarks, startFinding } from "./mark-groups.js";
+import { createCalloutBox } from "./callout.js";
 import { createReviewHistory, snapshotReview } from "./review-history.js";
 import { selectedTextGeometry, textRange } from "./text-anchor.js";
 import { choose, deliver } from "./io.js";
@@ -437,7 +438,7 @@ $("tool").onchange = () => {
   const kind = $("tool").value;
   setTool(kind);
   if (kind === "Chamada")
-    message("Arraste da ponta da seta até a posição da caixa.");
+    message("Clique no alvo para criar a chamada ou arraste do alvo até a posição da caixa.");
 };
 function currentTool() {
   const kind = $("tool").value;
@@ -518,6 +519,10 @@ const library = connectLibrary({
 });
 function refreshGroupControls() {
   const mark = selectedMark();
+  const calloutField = $("selected-callout-text");
+  const isCallout = mark?.kind === "Chamada";
+  $("selected-callout").hidden = !isCallout;
+  if (isCallout && editingField?.element !== calloutField) calloutField.value = mark.text;
   const count = selected === null ? 0 :
     review.marks.filter(({ findingId }) => findingId === selected).length;
   $("mark-group").hidden = !mark && selected === null;
@@ -737,20 +742,9 @@ function updateMarkEdit(e) {
   const dy = y - start[1];
   const points = Math.hypot(dx * width, dy * height) < 3
     ? original.points
-    : adjustedPoints(original.points, [dx, dy], handle);
+    : adjustedPoints(original.points, [dx, dy], handle, { kind: original.kind, width, height });
   editingMark.preview = { ...original, points };
   marksLayer.style.cursor = handle ? "move" : "grabbing";
-}
-function calloutBox([x, y]) {
-  const unit = Math.min(width, height);
-  const w = (0.3 * unit) / width;
-  const h = (0.1 * unit) / height;
-  const left = Math.min(x, 1 - w);
-  const top = Math.min(y, 1 - h);
-  return [
-    [left, top],
-    [Math.min(1, left + w), Math.min(1, top + h)],
-  ];
 }
 function commitMarks(marks, target, fields = {}) {
   try {
@@ -805,7 +799,7 @@ marksLayer.onpointerdown = (e) => {
     points: [anchor],
   };
   if (tool.kind === "Chamada") {
-    drawing.points.push(...calloutBox(anchor));
+    drawing.points.push(...createCalloutBox(anchor, width, height, true));
     drawing.text = $("callout-text").value;
   }
   capturePointer(e);
@@ -822,8 +816,11 @@ function move(e) {
   } else if (drawing) {
     const end = pagePoint(e).map(clamp);
     if (drawing.kind === "Caneta") drawing.points.push(end);
-    else if (drawing.kind === "Chamada")
-      drawing.points.splice(1, 2, ...calloutBox(end));
+    else if (drawing.kind === "Chamada") {
+      const [anchor] = drawing.points;
+      const besideTip = Math.hypot((anchor[0] - end[0]) * width, (anchor[1] - end[1]) * height) < 3;
+      drawing.points.splice(1, 2, ...createCalloutBox(end, width, height, besideTip));
+    }
     else if (drawing.kind !== "Nota") drawing.points[1] = end;
   } else return;
   refreshMarks();
@@ -856,27 +853,28 @@ marksLayer.onpointerup = (e) => {
   }
   refreshMarks();
 };
-function writeField(finding, key, value) {
-  if (!finding || finding[key] === value) return;
+function writeField(record, key, value) {
+  if (!record || record[key] === value) return;
   remember();
-  finding[key] = value;
+  record[key] = value;
   changed();
   list();
+  if (key === "text") refreshMarks();
 }
 
 function finishField(cancel = false) {
   if (!editingField) return;
-  const { finding, key, element } = editingField;
+  const { record, key, element } = editingField;
   editingField = null;
-  if (cancel) element.value = finding[key];
-  else writeField(finding, key, element.value);
+  if (cancel) element.value = record[key];
+  else writeField(record, key, element.value);
 }
 
-for (const key of ["author", "comment", "reply"]) {
-  const element = $(key);
+for (const [id, key] of [["author", "author"], ["comment", "comment"], ["reply", "reply"], ["selected-callout-text", "text"]]) {
+  const element = $(id);
   element.onfocus = () => {
-    const finding = review.findings.find(({ id }) => id === selected);
-    if (finding) editingField = { finding, key, element };
+    const record = key === "text" ? selectedMark() : review.findings.find(({ id }) => id === selected);
+    if (record) editingField = { record, key, element };
   };
   element.onblur = () => {
     if (editingField?.element === element) finishField();
@@ -946,7 +944,7 @@ $("export-report").onclick = () =>
   });
 window.addEventListener("beforeunload", (e) => {
   const pendingText = editingField &&
-    editingField.element.value !== editingField.finding[editingField.key];
+    editingField.element.value !== editingField.record[editingField.key];
   if (history.dirty || pendingText) {
     e.preventDefault();
     e.returnValue = "";
