@@ -6,7 +6,9 @@ Use o [RevisaStruct no navegador](https://revisastruct-openstruct.vercel.app/) o
 
 ## Uso
 
-Abra um PDF, selecione uma ferramenta e marque a página. Registre autor, comentário, resposta e situação no painel de apontamentos. Salve em `.revisa` para transportar o PDF original e continuar editando. Use **Exportar PDF comentado** para compartilhar as pranchas com marcações e o relatório de apontamentos anexo. **Exportar relatório avulso** gera somente o relatório, com os apontamentos e seus recortes. O PDF de origem é preservado.
+Abra um PDF, selecione uma ferramenta e marque a página. Registre comentário, resposta e situação no painel de apontamentos. Salve em `.revisa` para transportar o PDF original e continuar editando. Use **Exportar PDF comentado** para compartilhar as pranchas com marcações e o relatório de apontamentos anexo. **Exportar relatório avulso** gera somente o relatório, com os apontamentos e seus recortes. O PDF de origem é preservado.
+
+Use **Revisor** na barra superior para informar seu nome neste navegador ou nesta instalação. O nome vale apenas para marcas, apontamentos e intervenções feitos dali em diante. Assim, quem responder a uma revisão recebe crédito pela resposta, sem substituir o autor original do apontamento. O painel mostra a autoria da marca selecionada, da resposta atual e da última intervenção, com as datas em UTC. O relatório identifica o autor original e o autor da resposta. Nome e data que não foram registrados aparecem como desconhecidos, inclusive em arquivos antigos.
 
 O texto do relatório usa Liberation Sans incorporada, com suporte pesquisável a acentos, Ø, γ e outros caracteres presentes na fonte. Quando uma linha contém glifos externos à fonte, ela é renderizada como imagem com as fontes do dispositivo e fica fora da busca e da seleção. Os recortes são imagens nas duas saídas. Marcas distantes que, reunidas, ocupariam toda a folha recebem recortes individuais. Uma marca que cobre a folha tem seu recorte parcial identificado.
 
@@ -54,11 +56,13 @@ O formato `REVISA02` guarda os apontamentos e a geometria separadamente.
 - As páginas começam em 1. Os pontos são frações de 0 a 1, com origem no canto superior esquerdo da área visível da página após aplicar seu recorte e sua rotação.
 - Cada contador guarda o maior ID atribuído no seu conjunto. Novos IDs partem do contador correspondente, inclusive depois de excluir ou desfazer e reabrir a revisão.
 
-Arquivos `REVISA01` da 0.1.0 são convertidos em memória ao abrir. Cada item passa a ser um apontamento e uma marca vinculada, com o mesmo número, página e conteúdo. Ao salvar, o aplicativo grava em `REVISA02`. Para continuar usando a 0.1.0 com a mesma revisão, mantenha uma cópia do arquivo `REVISA01`.
+Arquivos `REVISA01` da 0.1.0 são convertidos em memória ao abrir. Cada item passa a ser um apontamento e uma marca vinculada, com o mesmo número, página e conteúdo. Ao salvar sem acrescentar dados mais recentes, o aplicativo grava em `REVISA02`. Para continuar usando a 0.1.0 com a mesma revisão, mantenha uma cópia do arquivo `REVISA01`.
 
-Nas revisões sem referências internas, o arquivo usa `REVISA03` quando contém um destaque criado pela seleção de texto. A marca do tipo `Destaque` inclui `textAnchor.quote` com a citação e `textAnchor.rects` com os recortes `[esquerda, topo, direita, base]` em frações da página exibida. Sem destaque de texto, o arquivo usa `REVISA02`.
+Quando não há metadados de autoria ou referências internas, o arquivo usa `REVISA03` se contém um destaque criado pela seleção de texto. A marca do tipo `Destaque` inclui `textAnchor.quote` com a citação e `textAnchor.rects` com os recortes `[esquerda, topo, direita, base]` em frações da página exibida. Sem destaque de texto, o arquivo usa `REVISA02`.
 
-Revisões com referências internas usam `REVISA04`. Cada apontamento pode incluir `references` com entradas que guardam `page`, `description` e, opcionalmente, `region` em frações da página exibida, na ordem `[esquerda, topo, direita, base]`. As revisões `REVISA01`, `REVISA02` e `REVISA03` continuam abrindo normalmente. Para usar um arquivo com referências, abra-o em uma versão que suporte `REVISA04`.
+Revisões com referências internas e sem os novos metadados de autoria usam `REVISA04`. Cada apontamento pode incluir `references` com entradas que guardam `page`, `description` e, opcionalmente, `region` em frações da página exibida, na ordem `[esquerda, topo, direita, base]`.
+
+Revisões com os novos metadados de autoria usam `REVISA05`. O campo `createdAt` guarda a criação do apontamento ou da marca. As marcas também guardam `author`. Alterações nos campos de comentário, resposta e situação geram entradas em `events` com autor, horário (`at`), campo e valores anterior e atual. Quando registrada, a autoria da resposta atual também fica em `replyAttribution`. As novas datas são gravadas em ISO 8601 com `Z` (UTC). As revisões `REVISA01` a `REVISA04` continuam abrindo e não ganham autoria ou datas de que não haja registro. Para abrir um arquivo salvo como `REVISA05`, use uma versão que suporte esse formato.
 
 Para comentar texto, selecione o trecho no modo **Ler** e clique em **Comentar seleção de texto**. Em páginas digitalizadas, a ferramenta **Destaque** continua disponível para marcar uma região.
 

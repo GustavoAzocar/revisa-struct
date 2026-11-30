@@ -66,8 +66,10 @@ test("relatório conserva texto pesquisável, comentário paginado e recorte nas
       page: 2,
       status: "Respondido",
       author: "Lúcia Gonçalves",
+      createdAt: "2026-11-29T12:20:00.000Z",
       comment: longComment,
       reply: "Resposta final com ação, Ø e γ.",
+      replyAttribution: { author: "Bruno Alves", at: "2026-11-29T14:30:00.000Z" },
       references: [
         { page: 1, region: [0.1, 0.2, 0.3, 0.4], description: "Tabela C35" },
         { page: 2, description: "Trecho com C30" },
@@ -120,7 +122,12 @@ test("relatório conserva texto pesquisável, comentário paginado e recorte nas
   assert.match(contents(reportPages), /R-07 · Página 2.*Referências no PDF.*Página 1 · região selecionada — Tabela C35.*Página 2 — Trecho com C30/u);
   assert.equal((contents(reportPages).match(/R-07/g) ?? []).length, 1);
   assert.match(contents(reportPages), /Linha 110.*Resposta final com ação, Ø e γ/u);
-  assert.ok(contents(reportPages).replaceAll(" ", "").includes("PalavraSemEspaços".repeat(65)));
+  assert.match(contents(reportPages), /Autor original: Lúcia Gonçalves · 29\/11\/2026.*12:20 UTC/u);
+  assert.match(contents(reportPages), /Autoria da resposta: Bruno Alves · 29\/11\/2026.*14:30 UTC/u);
+  assert.match(contents(reportPages), /Autor original: Autor não informado · Data não registrada/u);
+  assert.match(contents(reportPages), /Autoria da resposta: Autor não informado · Data não registrada/u);
+  const withoutPageTitles = contents(reportPages).replaceAll("RevisaStruct · Apontamentos", "");
+  assert.ok(withoutPageTitles.replaceAll(" ", "").includes("PalavraSemEspaços".repeat(65)));
   assert.match(contents(reportPages), /Última resposta no relatório/u);
 
   const crops = await Promise.all(reportPages.map(({ page }) => page.getOperatorList()));

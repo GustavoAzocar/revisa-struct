@@ -29,6 +29,7 @@
           disabled
         >Exportar relatório avulso</button
         ><button id="open-library">Biblioteca</button>
+        <button type="button" id="reviewer-profile" aria-haspopup="dialog" aria-controls="reviewer-dialog">Revisor · não definido</button>
       </nav>
     </header>
     <input hidden type="file" id="file" accept=".pdf,.revisa" />
@@ -194,11 +195,13 @@
             <div id="list"></div>
             <form id="editor" hidden>
               <h3 id="itemTitle"></h3>
-              <label>Autor<input id="author" maxlength="100" /></label
-              ><label
-                >Comentário<textarea id="comment" rows="3"></textarea></label
-              ><label>Resposta<textarea id="reply" rows="2"></textarea></label
-              ><label>Situação<select id="status"></select></label>
+              <label>Autor original<input id="author" placeholder="Autor não informado" readonly /></label>
+              <p class="attribution" id="finding-created"></p>
+              <label>Comentário<textarea id="comment" rows="3"></textarea></label>
+              <label>Resposta<textarea id="reply" rows="2"></textarea></label>
+              <p class="attribution" id="reply-attribution" hidden></p>
+              <label>Situação<select id="status"></select></label>
+              <p class="attribution" id="last-intervention" hidden></p>
               <section id="finding-quotes" aria-label="Trechos citados" hidden>
                 <h4>Trechos citados</h4>
                 <ul id="quote-list"></ul>
@@ -237,6 +240,7 @@
             </section>
             <section id="mark-group" aria-label="Grupo de marcas" hidden>
               <h3 id="group-summary"></h3>
+              <p class="attribution" id="mark-attribution" hidden></p>
               <form id="selected-style" aria-labelledby="selected-style-title" hidden>
                 <h4 id="selected-style-title">Aparência da marca selecionada</h4>
                 <p id="selected-style-kind"></p>
@@ -277,6 +281,17 @@
         </div>
       </section>
     </main>
+    <dialog id="reviewer-dialog" aria-labelledby="reviewer-title" aria-describedby="reviewer-help">
+      <form id="reviewer-settings">
+        <h2 id="reviewer-title">Identidade do revisor</h2>
+        <p id="reviewer-help">O nome é salvo neste navegador ou nesta instalação e vale para suas próximas ações. Deixe em branco para não informar um nome.</p>
+        <label>Nome do revisor <input id="reviewer-name" maxlength="100" autocomplete="nickname" /></label>
+        <div class="finding-mark-actions">
+          <button type="submit" class="primary">Salvar nome</button>
+          <button type="button" id="reviewer-cancel">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="tool-library" aria-labelledby="library-title">
       <div class="library-heading">
         <h2 id="library-title">Biblioteca de ferramentas</h2>
@@ -329,7 +344,7 @@
     </dialog>
     <dialog id="group-conflict" aria-labelledby="group-conflict-title">
       <h2 id="group-conflict-title"></h2>
-      <p>Os autores, comentários, respostas e referências serão reunidos no destino. Se as duas situações já tiverem sido atualizadas, a do destino será mantida e a anterior aparecerá no comentário.</p>
+      <p>Os comentários, respostas e referências serão reunidos no destino. O autor original do destino será mantido e a autoria conhecida da origem aparecerá no comentário. Se as duas situações já tiverem sido atualizadas, a do destino será mantida e a anterior aparecerá no comentário.</p>
       <div id="group-conflict-content"></div>
       <form method="dialog" class="finding-mark-actions">
         <button value="cancel" autofocus>Cancelar</button>
