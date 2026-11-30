@@ -406,12 +406,51 @@ body.busy main {
   border-left: 1px solid #aaa;
   background: #eeeae2;
 }
-#comparison > div {
+.comparison-toolbar,
+.pair-editor {
   display: flex;
   gap: 6px;
   align-items: center;
   flex-wrap: wrap;
   margin-bottom: 8px;
+}
+.comparison-toolbar > strong,
+.pair-editor p {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+#pairing {
+  margin: 0 0 8px;
+}
+#pairing summary {
+  cursor: pointer;
+}
+.pair-editor {
+  margin-top: 6px;
+}
+.pair-editor p {
+  margin: 0;
+}
+#pair-other {
+  width: 5rem;
+}
+#pair-list {
+  max-height: 9rem;
+  overflow: auto;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#pair-list li + li {
+  margin-top: 4px;
+}
+#pair-list button {
+  text-align: left;
+  width: 100%;
+}
+#comparison-message,
+#other-page-label {
+  font-size: .84rem;
 }
 #otherPage {
   width: 65px;

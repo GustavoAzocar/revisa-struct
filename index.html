@@ -152,13 +152,31 @@
             </div>
           </div>
           <section id="comparison" hidden>
-            <div>
+            <div class="comparison-toolbar">
               <strong id="otherName"></strong>
-              <label
-                >Página <input type="number" id="otherPage" value="1" min="1"
-              /></label>
-              <button id="closeCompare">Fechar</button>
+              <label>Modo
+                <select id="comparison-mode">
+                  <option value="independent">Independente</option>
+                  <option value="paired">Páginas pareadas</option>
+                </select>
+              </label>
+              <label>Página comparada <input type="number" id="otherPage" value="1" min="1" /></label>
+              <span id="other-page-label" hidden></span>
+              <button id="closeCompare" type="button">Fechar</button>
             </div>
+            <details id="pairing">
+              <summary>Pares de páginas</summary>
+              <div class="pair-editor">
+                <p>Origem <strong id="pair-base-name"></strong> · <span id="pair-base-page"></span></p>
+                <label>Página comparada para parear
+                  <input type="number" id="pair-other" min="1" step="1" />
+                </label>
+                <button id="pair-save" type="button">Salvar par</button>
+                <button id="pair-clear" type="button">Desvincular</button>
+              </div>
+              <ul id="pair-list" aria-label="Pares e páginas sem correspondência"></ul>
+            </details>
+            <p id="comparison-message" role="status" hidden></p>
             <canvas id="otherCanvas"></canvas>
           </section>
           <aside>

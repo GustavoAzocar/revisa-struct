@@ -16,6 +16,7 @@ import { anchoredScroll, clampZoom, connectViewport, viewScale } from "./viewpor
 import { queryTerm, searchDocument } from "./text-search.js";
 import { outlineList, outlinePage, pageLabel } from "./document-navigation.js";
 import { createRenderSlot, rasterScale, releaseCanvas } from "./render-jobs.js";
+import { createPagePairs } from "./page-pairs.js";
 import { filterFindings, findingAuthors, findingLocation, primaryFindingLocation } from "./finding-list.js";
 import { connectReferencePanel } from "./reference-panel.js";
 import {
@@ -77,6 +78,7 @@ function loadNavigation(source) {
     pageLabels = labels;
     thumbnails.setLabels(labels);
     updatePageLabel();
+    refreshPairs();
   }).catch(() => {});
   source.getOutline().then((items) => {
     if (doc !== source || !items?.length) return;
@@ -448,6 +450,7 @@ async function show(n) {
   updatePageLabel();
   $("prev").disabled = number <= 1;
   $("next").disabled = number >= source.numPages;
+  syncComparisonPage();
 
   let canvas;
   try {
@@ -1194,16 +1197,81 @@ window.addEventListener("beforeunload", (e) => {
     e.returnValue = "";
   }
 });
-let comparison;
-async function drawComparison() {
+let comparison, pairs, comparisonLabels, requestedComparisonPage;
+
+function pageDescription(page, labels) {
+  const label = pageLabel(labels, page);
+  return "p. " + page + (label ? " (" + label + ")" : "");
+}
+
+function comparisonPaired() {
+  return $("comparison-mode").value === "paired";
+}
+
+function updateComparisonControls() {
+  if (!comparison) return;
+  $("pair-base-page").textContent = pageDescription(pageNo, pageLabels);
+  $("pair-other").value = pairs.get(pageNo) ?? "";
+  $("pair-clear").disabled = pairs.get(pageNo) === null;
+  $("otherPage").disabled = comparisonPaired();
+  const label = requestedComparisonPage && pageLabel(comparisonLabels, requestedComparisonPage);
+  $("other-page-label").textContent = label ? "Rótulo " + label : "";
+  $("other-page-label").hidden = !label;
+}
+
+function refreshPairs() {
+  if (!comparison) return;
+  updateComparisonControls();
+  const fragment = document.createDocumentFragment();
+  for (const [base, compared] of pairs.rows()) {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = [
+      base ? "Origem " + pageDescription(base, pageLabels) : "Sem página na origem",
+      compared ? "Comparada " + pageDescription(compared, comparisonLabels) : "Sem página na revisão comparada",
+    ].join(" · ");
+    button.onclick = () => {
+      if (base !== null) show(base);
+      else {
+        $("comparison-mode").value = "independent";
+        updateComparisonControls();
+      }
+      drawComparison(compared);
+    };
+    row.append(button);
+    fragment.append(row);
+  }
+  $("pair-list").replaceChildren(fragment);
+}
+
+function syncComparisonPage() {
+  if (!comparison) return;
+  updateComparisonControls();
+  if (comparisonPaired()) drawComparison(pairs.get(pageNo));
+}
+
+function setComparisonPair(compared) {
+  if (!pairs?.set(pageNo, compared)) return;
+  refreshPairs();
+  syncComparisonPage();
+}
+
+async function drawComparison(n) {
   const source = comparison;
-  if (!source) return;
+  if (!source || n === requestedComparisonPage) return;
   const job = comparisonRender.start();
-  const n = Math.max(
-    1,
-    Math.min(source.numPages, Math.round(Number($("otherPage").value) || 1)),
-  );
-  $("otherPage").value = n;
+  requestedComparisonPage = n;
+  $("otherPage").value = n ?? "";
+  const status = $("comparison-message");
+  status.textContent = n === null ? "Página sem correspondência." : "";
+  status.hidden = n !== null;
+  $("otherCanvas").hidden = n === null;
+  updateComparisonControls();
+  if (n === null) {
+    releaseCanvas($("otherCanvas"));
+    return;
+  }
   let canvas;
   try {
     const page = await source.getPage(n);
@@ -1222,14 +1290,19 @@ async function drawComparison() {
     old.replaceWith(canvas);
     releaseCanvas(old);
   } catch (error) {
-    if (job.active) message("Falha ao exibir a comparação: " + error.message);
+    if (job.active) {
+      requestedComparisonPage = undefined;
+      message("Falha ao exibir a comparação: " + error.message);
+    }
   } finally {
     if (canvas && !canvas.isConnected) releaseCanvas(canvas);
   }
 }
 async function closeComparison() {
   const old = comparison;
-  comparison = null;
+  comparison = pairs = comparisonLabels = null;
+  requestedComparisonPage = undefined;
+  $("pair-list").replaceChildren();
   comparisonRender.cancel();
   releaseCanvas($("otherCanvas"));
   $("comparison").hidden = true;
@@ -1248,12 +1321,21 @@ async function compare(input) {
   }).promise;
   await closeComparison();
   comparison = next;
+  pairs = createPagePairs(doc.numPages, next.numPages);
   $("otherName").textContent = input.name;
-  $("otherPage").max = next.numPages;
-  $("otherPage").value = Math.min(next.numPages, pageNo);
+  $("pair-base-name").textContent = review.name;
+  $("pair-other").max = $("otherPage").max = next.numPages;
+  $("comparison-mode").value = "independent";
+  $("pairing").open = false;
   $("comparison").hidden = false;
   document.querySelector(".split").classList.add("comparing");
-  drawComparison();
+  refreshPairs();
+  next.getPageLabels().then((labels) => {
+    if (comparison !== next) return;
+    comparisonLabels = labels;
+    refreshPairs();
+  }).catch(() => {});
+  drawComparison(Math.min(next.numPages, pageNo));
 }
 $("compare").onclick = () =>
   run(async () => compare(await choose($("otherFile"))));
@@ -1267,7 +1349,22 @@ $("otherFile").onchange = () =>
         bytes: new Uint8Array(await f.arrayBuffer()),
       });
   });
-$("otherPage").onchange = drawComparison;
+$("otherPage").onchange = () => {
+  if (!comparison || comparisonPaired()) return;
+  const number = Math.round($("otherPage").valueAsNumber) || 1;
+  const page = Math.max(1, Math.min(comparison.numPages, number));
+  $("otherPage").value = page;
+  drawComparison(page);
+};
+$("comparison-mode").onchange = () => {
+  syncComparisonPage();
+  if (!comparisonPaired() && requestedComparisonPage === null) drawComparison(1);
+};
+$("pair-save").onclick = () => {
+  const field = $("pair-other");
+  if (field.reportValidity() && field.value) setComparisonPair(field.valueAsNumber);
+};
+$("pair-clear").onclick = () => setComparisonPair(null);
 $("closeCompare").onclick = () => run(closeComparison);
 let renderedText, searchTask, searchIndex = -1, revealResult;
 let searchResults = [];
