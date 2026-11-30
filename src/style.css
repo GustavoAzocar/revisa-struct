@@ -608,6 +608,22 @@ body.busy main {
   font-size: 13px;
   color: #524b42;
 }
+#conversation-list {
+  list-style: none;
+  padding: 0;
+}
+#conversation-list li {
+  border-top: 1px solid #ddd5c8;
+  padding: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+#conversation-list .attribution {
+  margin: .2rem 0;
+}
+.conversation-text {
+  margin: .25rem 0 0;
+  white-space: pre-wrap;
+}
 #quote-list blockquote {
   border-left: 3px solid #e0b345;
   margin: 6px 0 10px;

@@ -39,6 +39,7 @@ import {
   creationBy, describeAttribution, formatUtcDate, interventionLabels, recordIntervention,
 } from "./authorship.js";
 import { connectReviewerProfile } from "./reviewer-profile.js";
+import { appendFindingReply, changeFindingStatus, findingConversation } from "./finding-conversation.js";
 const pdfModule = "/vendor/pdfjs/pdf.min.mjs";
 const pdfjs = await import(/* @vite-ignore */ pdfModule);
 pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
@@ -185,8 +186,9 @@ const viewportCursor = connectViewport({
   },
 });
 for (const k of kinds) $("tool").add(new Option(k, k));
-for (const s of statuses)
-  for (const id of ["status", "filter"]) $(id).add(new Option(s, s));
+for (const s of statuses) $("filter").add(new Option(s, s));
+const replyDrafts = new Map();
+const statusActions = $("finding-status-actions").querySelectorAll("[data-status]");
 async function run(fn) {
   if (busy) return;
   cancelPointer();
@@ -256,12 +258,6 @@ function refreshQuotes() {
 }
 function refreshAttribution(finding) {
   $("finding-created").textContent = "Criação · " + formatUtcDate(finding.createdAt);
-  const reply = $("reply-attribution");
-  reply.hidden = !finding.reply.trim();
-  if (!reply.hidden) {
-    const stamp = finding.replyAttribution;
-    reply.textContent = "Autoria da resposta · " + describeAttribution(stamp?.author, stamp?.at);
-  }
   const last = $("last-intervention");
   const event = finding.events?.at(-1);
   last.hidden = !event;
@@ -269,6 +265,37 @@ function refreshAttribution(finding) {
     last.textContent = "Última intervenção · " + interventionLabels[event.field] + " · " +
       describeAttribution(event.author, event.at);
   }
+}
+
+function refreshFindingConversation(finding) {
+  refreshAttribution(finding);
+  $("status").textContent = finding.status;
+  for (const action of statusActions) {
+    const target = action.dataset.status;
+    action.disabled = target === finding.status ||
+      (finding.status === "Verificado" && target === "Respondido");
+  }
+  const entries = findingConversation(finding);
+  const list = $("conversation-list");
+  list.hidden = !entries.length;
+  list.replaceChildren(...entries.map((entry) => {
+    const item = document.createElement("li");
+    const reply = entry.field === "reply";
+    const heading = document.createElement("strong");
+    heading.textContent = reply ? "Resposta" : entry.previous + " → " + entry.value;
+    if (entry.sourceFindingId) heading.textContent += " · " + ref(entry.sourceFindingId);
+    const byline = document.createElement("p");
+    byline.className = "attribution";
+    byline.textContent = describeAttribution(entry.author, entry.at);
+    item.append(heading, byline);
+    if (reply || entry.reason) {
+      const text = document.createElement(reply ? "blockquote" : "p");
+      text.className = "conversation-text";
+      text.textContent = reply ? entry.value : entry.reason;
+      item.append(text);
+    }
+    return item;
+  }));
 }
 
 function selectFinding(finding, mark = finding && primaryMark(finding)) {
@@ -284,9 +311,10 @@ function selectFinding(finding, mark = finding && primaryMark(finding)) {
     $("mark-target").value = "new";
   $("editor").hidden = !finding;
   if (finding) {
-    for (const key of ["author", "comment", "reply", "status"])
-      $(key).value = finding[key];
-    refreshAttribution(finding);
+    for (const key of ["author", "comment"]) $(key).value = finding[key];
+    $("reply").value = replyDrafts.get(finding.id) ?? "";
+    $("send-reply").disabled = !$("reply").value.trim();
+    refreshFindingConversation(finding);
   }
   refreshFindingMarks();
   references.setFinding(finding);
@@ -568,6 +596,7 @@ async function load(input) {
   review = data.review;
   sourcePath = saved ? null : input.path;
   history = createReviewHistory();
+  replyDrafts.clear();
   findingFocus = null;
   cancelPointer();
   resetFindingFilters();
@@ -1117,7 +1146,7 @@ function finishField(cancel = false) {
   else writeField(record, key, element.value);
 }
 
-for (const [id, key] of [["comment", "comment"], ["reply", "reply"], ["selected-callout-text", "text"]]) {
+for (const [id, key] of [["comment", "comment"], ["selected-callout-text", "text"]]) {
   const element = $(id);
   element.onfocus = () => {
     const record = key === "text" ? selectedMark() : review.findings.find(({ id }) => id === selected);
@@ -1127,8 +1156,43 @@ for (const [id, key] of [["comment", "comment"], ["reply", "reply"], ["selected-
     if (editingField?.element === element) finishField();
   };
 }
-$("status").onchange = () =>
-  writeField(review.findings.find(({ id }) => id === selected), "status", $("status").value);
+$("reply").oninput = () => {
+  if (selected === null) return;
+  const draft = $("reply").value;
+  if (draft) replyDrafts.set(selected, draft);
+  else replyDrafts.delete(selected);
+  $("send-reply").disabled = !draft.trim();
+};
+$("send-reply").onclick = () => {
+  const finding = review.findings.find(({ id }) => id === selected);
+  const text = $("reply").value;
+  if (!finding || !text.trim()) return;
+  finishField();
+  remember();
+  appendFindingReply(finding, text, reviewer.name);
+  replyDrafts.delete(finding.id);
+  $("reply").value = "";
+  $("send-reply").disabled = true;
+  refreshFindingConversation(finding);
+  changed();
+  list();
+  message("Resposta adicionada a " + ref(finding.id) + ".");
+  $("reply").focus();
+};
+for (const action of statusActions) {
+  action.onclick = () => {
+    const finding = review.findings.find(({ id }) => id === selected);
+    const status = action.dataset.status;
+    if (!finding || finding.status === status) return;
+    finishField();
+    remember();
+    changeFindingStatus(finding, status, reviewer.name);
+    refreshFindingConversation(finding);
+    changed();
+    list();
+    message(ref(finding.id) + " · " + status + ".");
+  };
+}
 for (const id of ["finding-search", "finding-page"]) $(id).oninput = list;
 for (const id of ["finding-author", "filter", "finding-sort"]) $(id).onchange = list;
 $("clear-finding-filters").onclick = () => {

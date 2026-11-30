@@ -21,6 +21,10 @@ export function validIntervention(event, statuses) {
   return validAttribution(event) && Object.hasOwn(interventionLabels, event.field) &&
     typeof event.previous === "string" && typeof event.value === "string" &&
     (event.field !== "status" || (statuses.includes(event.previous) && statuses.includes(event.value))) &&
+    (event.previousAttribution === undefined ||
+      (event.field === "reply" && Boolean(event.previous.trim()) && validAttribution(event.previousAttribution))) &&
+    (event.reason === undefined ||
+      (event.field === "status" && typeof event.reason === "string" && Boolean(event.reason.trim()))) &&
     (event.sourceFindingId === undefined ||
       (Number.isSafeInteger(event.sourceFindingId) && event.sourceFindingId >= 1));
 }
@@ -33,12 +37,19 @@ export function creationBy(author, now = new Date()) {
   return { author, createdAt: now.toISOString() };
 }
 
-export function recordIntervention(finding, field, value, author, now = new Date()) {
+export function recordIntervention(
+  finding, field, value, author, now = new Date(), { append = false, reason } = {},
+) {
   if (!Object.hasOwn(interventionLabels, field)) throw Error("Campo de intervenção inválido.");
   const previous = finding[field];
-  if (previous === value) return false;
+  if (previous === value && !(field === "reply" && append)) return false;
   const stamp = { author, at: now.toISOString() };
-  (finding.events ??= []).push({ field, previous, value, ...stamp });
+  const previousAttribution = field === "reply" && append ? finding.replyAttribution : undefined;
+  (finding.events ??= []).push({
+    field, previous, value, ...stamp,
+    ...(reason && { reason }),
+    ...(previousAttribution && { previousAttribution }),
+  });
   finding[field] = value;
   if (field === "reply") {
     if (value.trim()) finding.replyAttribution = stamp;

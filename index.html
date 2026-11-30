@@ -216,9 +216,18 @@
               <label>Autor original<input id="author" placeholder="Autor não informado" readonly /></label>
               <p class="attribution" id="finding-created"></p>
               <label>Comentário<textarea id="comment" rows="3"></textarea></label>
-              <label>Resposta<textarea id="reply" rows="2"></textarea></label>
-              <p class="attribution" id="reply-attribution" hidden></p>
-              <label>Situação<select id="status"></select></label>
+              <section id="finding-conversation" aria-labelledby="conversation-title">
+                <h4 id="conversation-title">Conversa e situação</h4>
+                <p>Situação <strong id="status"></strong></p>
+                <div class="finding-mark-actions" id="finding-status-actions">
+                  <button type="button" data-status="Respondido">Marcar como respondido</button>
+                  <button type="button" data-status="Verificado">Verificar</button>
+                  <button type="button" data-status="Aberto">Reabrir</button>
+                </div>
+                <ol id="conversation-list" aria-label="Histórico do apontamento" hidden></ol>
+                <label>Nova resposta<textarea id="reply" rows="2"></textarea></label>
+                <button type="button" id="send-reply" disabled>Adicionar resposta</button>
+              </section>
               <p class="attribution" id="last-intervention" hidden></p>
               <section id="finding-quotes" aria-label="Trechos citados" hidden>
                 <h4>Trechos citados</h4>

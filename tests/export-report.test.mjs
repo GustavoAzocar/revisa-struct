@@ -70,6 +70,28 @@ test("relatório conserva texto pesquisável, comentário paginado e recorte nas
       comment: longComment,
       reply: "Resposta final com ação, Ø e γ.",
       replyAttribution: { author: "Bruno Alves", at: "2026-11-29T14:30:00.000Z" },
+      events: [
+        {
+          field: "reply", previous: "", value: "Resposta preliminar do projetista.",
+          author: "Bruno Alves", at: "2026-11-29T13:00:00.000Z",
+        },
+        {
+          field: "status", previous: "Respondido", value: "Verificado",
+          author: "Lúcia Gonçalves", at: "2026-11-29T14:00:00.000Z",
+        },
+        {
+          field: "status", previous: "Verificado", value: "Aberto", reason: "Faltou revisar o corte.",
+          author: "Lúcia Gonçalves", at: "2026-11-29T14:15:00.000Z",
+        },
+        {
+          field: "reply", previous: "Resposta preliminar do projetista.", value: "Resposta final com ação, Ø e γ.",
+          author: "Bruno Alves", at: "2026-11-29T14:30:00.000Z",
+        },
+        {
+          field: "status", previous: "Aberto", value: "Respondido",
+          author: "Bruno Alves", at: "2026-11-29T14:30:00.000Z",
+        },
+      ],
       references: [
         { page: 1, region: [0.1, 0.2, 0.3, 0.4], description: "Tabela C35" },
         { page: 2, description: "Trecho com C30" },
@@ -122,6 +144,7 @@ test("relatório conserva texto pesquisável, comentário paginado e recorte nas
   assert.match(contents(reportPages), /R-07 · Página 2.*Referências no PDF.*Página 1 · região selecionada — Tabela C35.*Página 2 — Trecho com C30/u);
   assert.equal((contents(reportPages).match(/R-07/g) ?? []).length, 1);
   assert.match(contents(reportPages), /Linha 110.*Resposta final com ação, Ø e γ/u);
+  assert.match(contents(reportPages), /preliminar do projetista.*Respondido → Verificado.*Verificado → Aberto.*Faltou revisar o corte.*Resposta final/u);
   assert.match(contents(reportPages), /Autor original: Lúcia Gonçalves · 29\/11\/2026.*12:20 UTC/u);
   assert.match(contents(reportPages), /Autoria da resposta: Bruno Alves · 29\/11\/2026.*14:30 UTC/u);
   assert.match(contents(reportPages), /Autor original: Autor não informado · Data não registrada/u);
