@@ -2,7 +2,7 @@ import { makeReferenceRegion } from "./finding-references.js";
 
 const clamp = (n) => Math.min(1, Math.max(0, n));
 
-export function connectComparisonEvidence({ panel, paper, overlay, onDecision }) {
+export function connectComparisonEvidence({ panel, paper, overlay, onDecision, beforePick = () => {} }) {
   const pick = panel.querySelector("#evidence-region");
   const wholePage = panel.querySelector("#evidence-whole-page");
   const description = panel.querySelector("#evidence-description");
@@ -63,6 +63,7 @@ export function connectComparisonEvidence({ panel, paper, overlay, onDecision })
   pick.onclick = () => {
     if (picking) cancel();
     else if (canRecord()) {
+      beforePick();
       picking = true;
       refresh();
     }

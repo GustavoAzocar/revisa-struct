@@ -43,6 +43,8 @@ import {
 } from "./authorship.js";
 import { connectReviewerProfile } from "./reviewer-profile.js";
 import { appendFindingReply, changeFindingStatus, findingConversation } from "./finding-conversation.js";
+import { toolShortcut } from "./keyboard-tools.js";
+import { connectWorkspaceLayout } from "./workspace-layout.js";
 const pdfModule = "/vendor/pdfjs/pdf.min.mjs";
 const pdfjs = await import(/* @vite-ignore */ pdfModule);
 pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
@@ -51,7 +53,11 @@ const message = (s) => ($("message").textContent = s);
 const thumbnails = createThumbnails($("thumbnail-list"), (page) => show(page));
 let navigation = null, pageLabels, outlineRequest = 0;
 
-function setNavigation(mode) {
+function navigationToggle(mode) {
+  return mode ? $("toggle-" + mode) : null;
+}
+function setNavigation(mode, moveFocus = false) {
+  const previous = navigation;
   navigation = mode;
   $("document-navigation").hidden = !mode;
   $("thumbnail-list").hidden = mode !== "thumbnails";
@@ -59,11 +65,17 @@ function setNavigation(mode) {
   $("toggle-thumbnails").setAttribute("aria-expanded", String(mode === "thumbnails"));
   $("toggle-outline").setAttribute("aria-expanded", String(mode === "outline"));
   thumbnails.setVisible(mode === "thumbnails");
+  if (moveFocus) {
+    if (mode) {
+      layout.select("document");
+      $("document-navigation").focus();
+    } else navigationToggle(previous)?.focus();
+  }
 }
 $("toggle-thumbnails").onclick = () =>
-  setNavigation(navigation === "thumbnails" ? null : "thumbnails");
+  setNavigation(navigation === "thumbnails" ? null : "thumbnails", true);
 $("toggle-outline").onclick = () =>
-  setNavigation(navigation === "outline" ? null : "outline");
+  setNavigation(navigation === "outline" ? null : "outline", true);
 
 function updatePageLabel() {
   const label = pageLabel(pageLabels, pageNo);
@@ -126,14 +138,28 @@ let width = 0,
   pendingZoom,
   zoomFrame;
 const viewerScroll = $("scroll");
+const layout = connectWorkspaceLayout({
+  body: document.body, split: $("workspace-panes"), switcher: $("workspace-views"),
+  panels: { document: $("viewer"), findings: $("finding-panel"), comparison: $("comparison") },
+  viewer: viewerScroll, compared: $("other-scroll"),
+});
+function revealInCompact(view, focus) {
+  if (layout.compact) layout.select(view, focus);
+}
 const pageRender = createRenderSlot();
 const comparisonRender = createRenderSlot();
 const references = connectReferencePanel({
   currentPage: () => pageNo,
   pageCount: () => doc.numPages,
   ready: () => ready,
-  navigate: focusLocation,
-  goHome: (finding) => focusLocation(primaryFindingLocation(finding, primaryMark(finding))),
+  navigate(location) {
+    revealInCompact("document", viewerScroll);
+    focusLocation(location);
+  },
+  goHome(finding) {
+    revealInCompact("document", viewerScroll);
+    focusLocation(primaryFindingLocation(finding, primaryMark(finding)));
+  },
   commit(finding, items) {
     finishField();
     remember();
@@ -146,6 +172,8 @@ const references = connectReferencePanel({
   beforePick() {
     cancelPointer();
     if (placement) cancelPlacement();
+    revealInCompact("document", viewerScroll);
+    if (layout.compact) message("Arraste na folha para delimitar a região. Depois volte a Apontamentos para salvar.");
   },
   captureChanged() {
     viewportCursor();
@@ -189,8 +217,10 @@ for (const s of statuses) $("filter").add(new Option(s, s));
 const replyDrafts = new Map();
 const hasUnsentReply = () => review?.findings.some(({ id }) => replyDrafts.get(id)?.trim());
 const statusActions = $("finding-status-actions").querySelectorAll("[data-status]");
+let operationFocus;
 async function run(fn) {
   if (busy) return;
+  const opener = document.activeElement;
   cancelPointer();
   references.cancelPicking();
   finishField();
@@ -205,6 +235,10 @@ async function run(fn) {
     busy = false;
     document.body.classList.remove("busy");
     document.querySelector("main").inert = false;
+    const target = operationFocus ?? opener;
+    operationFocus = null;
+    if (target?.isConnected && !target.closest("[hidden], [inert]") && !target.matches(":disabled"))
+      target.focus({ preventScroll: true });
   }
 }
 function changed() {
@@ -399,6 +433,7 @@ function applyFindingFocus() {
 }
 
 function list() {
+  const focused = document.activeElement?.closest("#list [data-finding-id]")?.dataset.findingId;
   refreshFindingAuthors();
   const filters = readFindingFilters();
   const findings = filterFindings(review.findings, review.marks, filters);
@@ -420,6 +455,8 @@ function list() {
   }
   for (const finding of findings) {
     const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.findingId = String(finding.id);
     b.textContent =
       ref(finding.id) +
       " · p. " +
@@ -429,9 +466,17 @@ function list() {
       (finding.comment ? " — " + finding.comment.slice(0, 80) : "");
     b.classList.toggle("active", finding.id === selected);
     b.setAttribute("aria-pressed", String(finding.id === selected));
-    b.onclick = () => navigateToFinding(finding, filters.page);
+    b.onclick = (event) => {
+      navigateToFinding(finding, filters.page);
+      if (event.detail === 0) {
+        revealInCompact("findings");
+        $("comment").focus();
+      }
+    };
     $("list").append(b);
   }
+  if (focused !== undefined)
+    ($("list").querySelector(`[data-finding-id="${focused}"]`) ?? $("finding-search")).focus({ preventScroll: true });
 }
 function refreshMarks() {
   const c = marksLayer;
@@ -618,6 +663,7 @@ async function load(input) {
   $("finding-page").max = doc.numPages;
   $("mark-target").value = "new";
   setTool("Ler");
+  layout.select("document");
   $("name").textContent = review.name;
   $("total").textContent = "/ " + doc.numPages;
   $("page").max = doc.numPages;
@@ -627,6 +673,7 @@ async function load(input) {
   selectFinding(null);
   message("Documento aberto. Escolha uma ferramenta para marcar a página.");
   await Promise.all([show(1), old?.destroy(), closingComparison]);
+  operationFocus = viewerScroll;
 }
 $("start").onclick = $("open").onclick = () =>
   run(async () => load(await choose($("file"))));
@@ -712,6 +759,7 @@ $("tool").onchange = () => {
   setTool(kind);
   if (kind === "Chamada")
     message("Clique no alvo para criar a chamada ou arraste do alvo até a posição da caixa.");
+  else message("Ferramenta ativa · " + kind + ".");
 };
 function currentTool() {
   const kind = $("tool").value;
@@ -973,8 +1021,25 @@ window.addEventListener("keydown", (event) => {
       finishField(true);
       element.blur();
       message("Edição de texto cancelada.");
+    } else if (navigation && ($("document-navigation").contains(event.target) ||
+        navigationToggle(navigation) === event.target)) {
+      event.preventDefault();
+      setNavigation(null, true);
+    } else if (layout.compact && layout.active !== "document" &&
+        !event.target.matches?.("input, textarea, select") && !event.target.isContentEditable) {
+      event.preventDefault();
+      layout.select("document", $("show-document"));
     }
     return;
+  }
+  if (!references.picking && !verification.picking && !placement && pointerId === undefined) {
+    const kind = toolShortcut(event, viewerScroll);
+    if (kind) {
+      event.preventDefault();
+      setTool(kind);
+      message("Ferramenta ativa · " + kind + ".");
+      return;
+    }
   }
   if (
     !(event.ctrlKey || event.metaKey) || event.altKey ||
@@ -1052,7 +1117,10 @@ function commitMarks(marks, target, fields = {}) {
     remember(before);
     changed();
     selectFinding(finding, review.marks.at(-marks.length));
-    if (target === "new") $("comment").focus();
+    if (target === "new") {
+      revealInCompact("findings");
+      $("comment").focus();
+    }
     refreshMarks();
     return true;
   } catch (error) {
@@ -1208,12 +1276,14 @@ for (const action of statusActions) {
     const finding = review.findings.find(({ id }) => id === selected);
     const status = action.dataset.status;
     if (!finding || finding.status === status) return;
+    const restoreFocus = document.activeElement === action;
     finishField();
     remember();
     changeFindingStatus(finding, status, reviewer.name);
     refreshFindingConversation(finding);
     changed();
     list();
+    if (restoreFocus) $("status").focus();
     message(ref(finding.id) + " · " + status + ".");
   };
 }
@@ -1296,6 +1366,10 @@ const verification = connectComparisonEvidence({
   panel: $("comparison-evidence"),
   paper: $("other-paper"),
   overlay: $("comparison-highlight"),
+  beforePick() {
+    revealInCompact("comparison", otherScroll);
+    if (layout.compact) message("Arraste sobre o detalhe. Depois volte a Apontamentos para registrar a decisão.");
+  },
   onDecision(status, reason, evidence) {
     const finding = review?.findings.find(({ id }) => id === selected);
     if (!finding || !comparisonReady || evidence.page !== requestedComparisonPage ||
@@ -1336,6 +1410,7 @@ async function openComparisonEvidence(finding, evidence) {
   if (visit !== evidenceVisit || source !== comparison || selected !== finding.id ||
       requestedComparisonPage !== evidence.page || !comparisonReady) return;
   verification.show(evidence.region);
+  revealInCompact("comparison", otherScroll);
   if (evidence.region) {
     const [x, y, right, bottom] = evidence.region;
     centerView("compared", { x: (x + right) / 2, y: (y + bottom) / 2 });
@@ -1629,6 +1704,7 @@ async function closeComparison() {
   comparisonRender.cancel();
   releaseCanvas($("otherCanvas"));
   $("comparison").hidden = true;
+  layout.setComparison(false);
   document.querySelector(".split").classList.remove("comparing");
   await old?.destroy();
 }
@@ -1656,6 +1732,11 @@ async function compare(input) {
   otherScroll.scrollTo(0, 0);
   $("pairing").open = false;
   $("comparison").hidden = false;
+  layout.setComparison(true);
+  if (layout.compact) {
+    layout.select("comparison");
+    operationFocus = otherScroll;
+  }
   document.querySelector(".split").classList.add("comparing");
   refreshPairs();
   next.getPageLabels().then((labels) => {
@@ -1710,7 +1791,10 @@ $("pair-save").onclick = () => {
   if (field.reportValidity() && field.value) setComparisonPair(field.valueAsNumber);
 };
 $("pair-clear").onclick = () => setComparisonPair(null);
-$("closeCompare").onclick = () => run(closeComparison);
+$("closeCompare").onclick = () => run(async () => {
+  await closeComparison();
+  operationFocus = layout.compact ? $("show-document") : $("compare");
+});
 let renderedText, searchTask, searchIndex = -1, revealResult;
 let searchResults = [];
 

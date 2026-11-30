@@ -35,6 +35,15 @@ button:disabled {
   opacity: 0.45;
   cursor: default;
 }
+:focus-visible {
+  outline: 3px solid #155d85;
+  outline-offset: 2px;
+}
+#scroll:focus-visible,
+#other-scroll:focus-visible,
+#document-navigation:focus-visible {
+  outline-offset: -4px;
+}
 .primary {
   background: #b5351d;
   color: white;
@@ -128,11 +137,27 @@ h2 {
   margin: 0;
   font-size: 19px;
 }
-.toolbar {
+.toolbar,
+.workspace-views {
   padding: 8px 14px;
   background: #fdfcf9;
   flex-wrap: wrap;
   border-bottom: 1px solid #d6cfc3;
+}
+.workspace-views {
+  display: flex;
+  gap: 6px;
+}
+.workspace-views button[aria-pressed="true"] {
+  border-color: #a52d19;
+  background: #fff0e8;
+  color: #6e2417;
+  font-weight: 650;
+}
+#tool-keys {
+  flex-basis: 100%;
+  color: #524b42;
+  font-size: .81em;
 }
 .toolbar strong {
   margin-right: auto;
@@ -373,13 +398,6 @@ body.busy main {
   opacity: 0.8;
 }
 @media (max-width: 700px) {
-  .split {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(180px, 1fr) minmax(100px, 30%);
-  }
-  aside {
-    border-top: 1px solid #ccc;
-  }
   header {
     padding: 8px;
   }
@@ -517,15 +535,6 @@ body.busy main {
 .textLayer[data-main-rotation="270"] {
   transform: rotate(270deg) translateX(-100%);
 }
-@media (max-width: 700px) {
-  .split.comparing {
-    grid-template-columns: 1fr 1fr;
-  }
-  .comparing aside {
-    grid-column: span 2;
-  }
-}
-
 #mark-group {
   border-top: 1px solid #d9d2c7;
   margin-top: 15px;
@@ -800,4 +809,90 @@ body.busy main {
   border: 2px solid #176c8a;
   background: #49abd836;
   pointer-events: none;
+}
+
+/* The inactive compact panes keep their geometry for PDF rendering and linked zoom. */
+.compact .split,
+.compact .split.comparing {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.compact .split > * {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  border-left: 0;
+}
+.compact .split > [inert] {
+  visibility: hidden;
+}
+.compact header {
+  padding: 5px 8px;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.compact .brand {
+  flex: none;
+}
+.compact .brand img {
+  width: 29px;
+  height: 29px;
+}
+.compact .brand span {
+  font-size: .9em;
+}
+.compact .brand small {
+  display: none;
+}
+.compact header nav,
+.compact .toolbar,
+.compact .workspace-views,
+.compact .comparison-toolbar {
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+}
+.compact :is(header nav, .toolbar, .workspace-views, .comparison-toolbar) > * {
+  flex: none;
+}
+.compact .toolbar,
+.compact .workspace-views {
+  padding: 4px 8px;
+}
+.compact button,
+.compact select,
+.compact input:not([type="checkbox"]) {
+  padding-block: 5px;
+}
+.compact .toolbar label,
+.compact .comparison-toolbar label {
+  white-space: nowrap;
+}
+.compact #name,
+.compact #otherName {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compact #tool-keys {
+  flex-basis: auto;
+  white-space: nowrap;
+}
+.compact #comparison,
+.compact aside {
+  padding: 8px;
+}
+.compact footer {
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .compact header {
+    flex-wrap: wrap;
+  }
+  .compact header nav {
+    flex: 1 1 100%;
+  }
 }
