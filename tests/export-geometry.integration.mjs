@@ -330,3 +330,60 @@ test("a chamada agrupada imprime as duas linhas e mantém a ponta com a caixa no
   assert.equal(reportText.match(/R-01/g)?.length, 1);
   assert.match(reportText, /Mesmo apontamento nas duas folhas/);
 });
+
+test("exporta espessuras distintas e mantém o fundo legível sob um destaque translúcido", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "revisa-style-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const inputPath = join(directory, "estilos.pdf");
+  const outputPath = join(directory, "comentado.pdf");
+  const original = await PDFDocument.create();
+  const page = original.addPage([680, 680]);
+  const font = await original.embedFont(StandardFonts.Helvetica);
+  page.drawText("Equação 1 - verificação", { x: 154, y: 332, size: 22, font });
+  const pdf = await original.save();
+  writeFileSync(inputPath, pdf);
+  const review = createReview("estilos.pdf");
+  for (const [y, width] of [[0.20, 2], [0.31, 8]]) {
+    appendMarks(review, 1, [{
+      kind: "Seta", points: [[0.18, y], [0.80, y]],
+      style: { color: "#2070c0", width, opacity: 0.62 },
+    }], null);
+  }
+  appendMarks(review, 1, [{
+    kind: "Destaque", points: [[0.17, 0.42], [0.63, 0.56]],
+    style: { color: "#ffc000", width: 2.1, opacity: 0.32 },
+  }], null);
+  const source = await loadSource(t, pdf);
+  const output = await annotated(pdf, source, review);
+  writeFileSync(outputPath, new Uint8Array(await output.arrayBuffer()));
+  const before = raster(inputPath, 1, 144);
+  const after = raster(outputPath, 1, 144);
+  const rgbAt = (image, x, y) => image.pixels.subarray(3 * (y * image.width + x), 3 * (y * image.width + x) + 3);
+  const x = Math.round(after.width * 0.4);
+  const widths = [0.20, 0.31].map((relativeY) => {
+    const center = Math.round(after.height * relativeY);
+    let n = 0;
+    for (let y = center - 22; y < center + 22; y++) {
+      const [r, g, b] = rgbAt(after, x, y);
+      if (b - r > 60 && b > g) n++;
+    }
+    return n;
+  });
+  assert.ok(widths[0] >= 3 && widths[0] <= 5, "linha fina a 144 dpi");
+  assert.ok(widths[1] >= 14 && widths[1] <= 18, "linha grossa a 144 dpi");
+  // Compare the same original glyphs and white background after removing hue.
+  const gray = ([r,g,b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  let dark = 0, light = 0, ink = 0, paper = 0;
+  for (let y = Math.round(before.height * 0.46); y < before.height * 0.53; y++) {
+    for (let x = Math.round(before.width * 0.22); x < before.width * 0.61; x++) {
+      const a = gray(rgbAt(before, x, y));
+      const b = gray(rgbAt(after, x, y));
+      if (a < 30) { ink += b; dark++; }
+      else if (a > 250) { paper += b; light++; }
+    }
+  }
+  assert.ok(dark > 120 && light > 120);
+  assert.ok(paper / light < 250, "destaque visível também em escala de cinza");
+  assert.ok(paper / light - ink / dark > 145, "as letras permanecem legíveis sob o destaque");
+  assert.match(poppler("pdftotext", [outputPath, "-"]).toString("utf8"), /Equação 1/);
+});

@@ -87,6 +87,7 @@ function loadNavigation(source) {
   }).catch(() => {});
 }
 const marksLayer = $("marks");
+const nextMarkStyles = new Map();
 let doc,
   bytes,
   review,
@@ -96,6 +97,7 @@ let doc,
   findingFocus,
   drawing,
   activeMarkId = null,
+  styleTarget,
   editingMark,
   pointerId,
   drawingTarget,
@@ -547,20 +549,33 @@ function mode() {
   viewportCursor();
   $("drawing-options").hidden = !canDraw;
   $("placement-options").hidden = !placement;
-  $("mark-width-label").hidden = kind === "Destaque" || kind === "Nota";
+  $("mark-width-label").hidden = !usesStrokeWidth(kind);
   $("callout-text-label").hidden = kind !== "Chamada";
-  $("apply-mark-style").disabled = !canDraw;
   marksLayer.style.pointerEvents = canDraw || selecting || placement ? "auto" : "none";
   marksLayer.style.cursor = selecting ? "default" : "crosshair";
   updateTextAction();
 }
-function setTool(kind, style = defaultStyle(kind)) {
+function usesStrokeWidth(kind) {
+  return kind !== "Destaque" && kind !== "Nota";
+}
+function writeStyleInputs(prefix, style) {
+  $(prefix + "-color").value = style.color.toLowerCase();
+  $(prefix + "-width").value = style.width;
+  $(prefix + "-opacity").value = Number((style.opacity * 100).toFixed(6));
+}
+function readStyleInputs(prefix, preservedWidth) {
+  return {
+    color: $(prefix + "-color").value,
+    width: preservedWidth ?? $(prefix + "-width").valueAsNumber,
+    opacity: $(prefix + "-opacity").valueAsNumber / 100,
+  };
+}
+function setTool(kind, style = nextMarkStyles.get(kind) ?? defaultStyle(kind)) {
   cancelPointer();
   placement = placementPreview = null;
   $("tool").value = kind;
-  $("mark-color").value = style.color.toLowerCase();
-  $("mark-width").value = style.width;
-  $("mark-opacity").value = Number((style.opacity * 100).toFixed(6));
+  writeStyleInputs("mark", style);
+  if (kinds.includes(kind)) nextMarkStyles.set(kind, style);
   $("callout-text").value = "";
   mode();
   if (review) refreshMarks();
@@ -573,12 +588,14 @@ $("tool").onchange = () => {
 };
 function currentTool() {
   const kind = $("tool").value;
-  const style = {
-    color: $("mark-color").value,
-    width: $("mark-width").valueAsNumber,
-    opacity: $("mark-opacity").valueAsNumber / 100,
-  };
+  const style = readStyleInputs("mark");
   return kinds.includes(kind) && validStyle(style) ? { kind, style } : null;
+}
+for (const id of ["mark-color", "mark-width", "mark-opacity"]) {
+  $(id).oninput = () => {
+    const tool = currentTool();
+    if (tool) nextMarkStyles.set(tool.kind, tool.style);
+  };
 }
 function modelSource() {
   if (!ready) return null;
@@ -650,6 +667,7 @@ const library = connectLibrary({
 });
 function refreshGroupControls() {
   const mark = selectedMark();
+  refreshSelectedStyle(mark);
   const calloutField = $("selected-callout-text");
   const isCallout = mark?.kind === "Chamada";
   $("selected-callout").hidden = !isCallout;
@@ -675,6 +693,18 @@ function refreshGroupControls() {
   $("group-release").hidden = !mark || mark.findingId === null;
   $("group-start").hidden = !mark || mark.findingId !== null;
   $("group-release-all").hidden = count <= 1;
+}
+
+function refreshSelectedStyle(mark) {
+  if (mark === styleTarget) return;
+  styleTarget = mark;
+  $("selected-style").hidden = !mark;
+  if (!mark) return;
+  $("selected-style-kind").textContent = mark.kind + " · marca " + mark.id;
+  const hidesWidth = !usesStrokeWidth(mark.kind);
+  $("selected-mark-width-label").hidden = hidesWidth;
+  $("selected-mark-width").disabled = hidesWidth;
+  writeStyleInputs("selected-mark", mark.style ?? defaultStyle(mark.kind));
 }
 
 function applyGroupChange(state, markId, findingId, notice) {
@@ -764,26 +794,29 @@ $("save-mark-style").onclick = () => {
   const mark = selectedMark();
   if (mark) library.capturePreset(mark);
 };
-$("apply-mark-style").onclick = () => {
+$("selected-style").onsubmit = (event) => {
+  event.preventDefault();
   const mark = selectedMark();
-  const tool = currentTool();
-  if (!mark || !tool) {
-    message(
-      "Escolha uma ferramenta e informe cor, espessura e opacidade válidas.",
-    );
+  if (!mark || mark !== styleTarget) return;
+  const current = mark.style ?? defaultStyle(mark.kind);
+  const style = readStyleInputs("selected-mark", usesStrokeWidth(mark.kind) ? undefined : current.width);
+  if (!validStyle(style)) {
+    message("Informe uma aparência válida para a marca selecionada.");
     return;
   }
-  const style = mark.style ?? defaultStyle(mark.kind);
   if (
-    style.color.toLowerCase() === tool.style.color &&
-    style.width === tool.style.width &&
-    style.opacity === tool.style.opacity
+    current.color.toLowerCase() === style.color &&
+    current.width === style.width &&
+    current.opacity === style.opacity
   ) return;
+  cancelPointer();
+  finishField();
   remember();
-  mark.style = tool.style;
+  mark.style = style;
   changed();
   list();
   refreshMarks();
+  message("Aparência aplicada à marca " + mark.id + ".");
 };
 function cancelPlacement() {
   if (!placement) return;
