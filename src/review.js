@@ -115,7 +115,7 @@ export function appendMarks(
   return finding;
 }
 
-function validateReview(review) {
+export function validateReview(review) {
   if (
     typeof review?.name !== "string" ||
     !Array.isArray(review.findings) ||

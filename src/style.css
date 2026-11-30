@@ -703,3 +703,11 @@ body.busy main {
   background: #1e69ae24;
   pointer-events: none;
 }
+
+#draft-status {
+  margin: 0;
+  padding: 5px 16px;
+  color: #524b42;
+  background: #fbf3e8;
+  font-size: .85rem;
+}

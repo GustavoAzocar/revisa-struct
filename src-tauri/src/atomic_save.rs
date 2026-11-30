@@ -62,10 +62,18 @@ pub fn save(
     let pending =
         stage(&path, bytes).map_err(|error| format!("Falha ao preparar o arquivo: {error}"))?;
     validate_target(&path, source)?;
+    commit(pending, &path).map_err(|error| format!("Falha ao substituir o arquivo: {error}"))
+}
+
+fn commit(pending: NamedTempFile, path: &Path) -> io::Result<()> {
     pending
-        .persist(&path)
-        .map_err(|error| format!("Falha ao substituir o arquivo: {}", error.error))?;
-    Ok(())
+        .persist(path)
+        .map(|_| ())
+        .map_err(|error| error.error)
+}
+
+pub fn replace_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    commit(stage(path, bytes)?, path)
 }
 
 #[cfg(test)]
