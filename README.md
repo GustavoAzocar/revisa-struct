@@ -2,7 +2,7 @@
 
 Revisor local de PDFs do OpenStruct para pranchas, memórias de cálculo e outros documentos técnicos.
 
-Use o [RevisaStruct no navegador](https://revisastruct-openstruct.vercel.app/) ou abra a [página do aplicativo no OpenStruct](https://www.openstruct.com.br/apps/revisastruct) para instalar pelo Launcher ou baixar para Windows e Linux. As [notas da versão 0.2.0](.github/release-notes/v0.2.0.md) explicam as mudanças e a compatibilidade com as revisões anteriores.
+Use o [RevisaStruct no navegador](https://revisastruct-openstruct.vercel.app/) ou abra a [página do aplicativo no OpenStruct](https://www.openstruct.com.br/apps/revisastruct) para instalar pelo Launcher ou baixar para Windows e Linux. As [notas da versão 0.3.0](.github/release-notes/v0.3.0.md) explicam as mudanças e a compatibilidade com as revisões anteriores.
 
 ## Uso
 
@@ -13,6 +13,12 @@ Use **Revisor** na barra superior para informar seu nome neste navegador ou nest
 O texto do relatório usa Liberation Sans incorporada, com suporte pesquisável a acentos, Ø, γ e outros caracteres presentes na fonte. Quando uma linha contém glifos externos à fonte, ela é renderizada como imagem com as fontes do dispositivo e fica fora da busca e da seleção. Os recortes são imagens nas duas saídas. Marcas distantes que, reunidas, ocupariam toda a folha recebem recortes individuais. Uma marca que cobre a folha tem seu recorte parcial identificado.
 
 Em **Chamada**, escreva o texto da caixa e clique no alvo ou arraste do alvo até onde deseja colocar a caixa. No modo **Selecionar**, arraste o corpo da caixa sem mover a ponta. Use a alça da ponta para trocar o alvo, as alças dos cantos para redimensionar e o campo **Texto da caixa da chamada** no painel para editar a inscrição sem mudar o comentário do apontamento. Para deixar a seta visível, posicione a caixa sem cobrir o alvo. O texto quebra em linhas sobre um fundo opaco e é reproduzido na exportação. As caixas criadas no app não podem ser reduzidas abaixo de 16% × 8% do lado menor da folha. Arquivos com caixas menores já existentes continuam abrindo.
+
+### Teclado e janelas estreitas
+
+- Use **Tab** e **Shift+Tab** para navegar entre os controles. Pressione **Enter** sobre um resultado do painel para abrir o apontamento e focar o comentário. Para enviar uma resposta, use **Adicionar resposta**.
+- Com a folha principal em foco, use **L** para Ler, **V** para Selecionar, **S** para Seta e **D** para Destaque. Os atalhos de uma letra não atuam enquanto você escreve, usa um seletor ou tem um diálogo aberto. **Ctrl+Z** desfaz e **Ctrl+Shift+Z** refaz alterações quando o foco não está em um campo de edição. No macOS, use **⌘** no lugar de Ctrl.
+- Em janelas pequenas, use **Documento**, **Apontamentos** e, quando aberta, **Comparação** para trocar de painel. As barras de comandos podem ser roladas na horizontal. **Esc** fecha a navegação por miniaturas ou sumário quando o foco está nesse painel e volta ao botão de abertura.
 
 ## Biblioteca de ferramentas
 

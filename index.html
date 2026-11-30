@@ -15,7 +15,7 @@
           >Revisa<b>Struct</b><small>OpenStruct</small></span
         >
       </div>
-      <nav>
+      <nav aria-label="Ações do documento">
         <button id="open" class="primary">Abrir documento</button
         ><button id="save" disabled>Salvar revisão</button
         ><button
@@ -48,11 +48,11 @@
         </div>
       </section>
       <section id="workspace" hidden>
-        <div class="toolbar">
+        <div class="toolbar" role="group" aria-label="Ferramentas e navegação">
           <strong id="name"></strong
           ><label
             >Ferramenta
-            <select id="tool">
+            <select id="tool" aria-describedby="tool-keys">
               <option>Ler</option>
               <option>Selecionar</option>
               <option>Mão</option>
@@ -78,6 +78,7 @@
               <option id="custom-zoom" value="custom" hidden></option>
             </select></label
           >
+          <small id="tool-keys">Na folha: L Ler · V Selecionar · S Seta · D Destaque</small>
         </div>
         <div class="toolbar drawing-options" id="drawing-options" role="group" aria-labelledby="next-mark-style-title" hidden>
           <span class="style-scope" id="next-mark-style-title">Próxima marca</span>
@@ -123,7 +124,7 @@
           <span id="placement-name"></span>
           <button id="cancel-placement">Cancelar colocação</button>
         </div>
-        <div class="toolbar">
+        <div class="toolbar" role="group" aria-label="Busca e comparação">
           <input
             type="search"
             aria-label="Buscar no PDF"
@@ -137,13 +138,18 @@
           ><button id="compare">Comparar com outro PDF</button
           ><input type="file" accept=".pdf" hidden id="otherFile" />
         </div>
-        <div class="split">
+        <div class="workspace-views" id="workspace-views" role="group" aria-label="Painéis da revisão" hidden>
+          <button id="show-document" type="button" data-view="document" aria-controls="viewer" aria-pressed="true">Documento</button>
+          <button id="show-findings" type="button" data-view="findings" aria-controls="finding-panel" aria-pressed="false">Apontamentos</button>
+          <button id="show-comparison" type="button" data-view="comparison" aria-controls="comparison" aria-pressed="false" hidden>Comparação</button>
+        </div>
+        <div class="split" id="workspace-panes" data-view="document">
           <div id="viewer">
-            <section id="document-navigation" aria-label="Navegação do PDF" hidden>
+            <section id="document-navigation" aria-label="Navegação do PDF" tabindex="-1" hidden>
               <div id="thumbnail-list" aria-label="Miniaturas de páginas" hidden></div>
               <div id="outline-list" aria-label="Sumário do PDF" hidden></div>
             </section>
-            <div id="scroll">
+            <div id="scroll" role="region" aria-label="Página do PDF" aria-describedby="tool-keys" tabindex="0">
               <div id="paper">
                 <canvas id="pageCanvas"></canvas><canvas id="marks"></canvas>
                 <div id="find-overlay" aria-hidden="true"></div>
@@ -151,7 +157,7 @@
               </div>
             </div>
           </div>
-          <section id="comparison" hidden>
+          <section id="comparison" aria-label="Comparação de revisões" hidden>
             <div class="comparison-toolbar">
               <strong id="otherName"></strong>
               <label>Modo
@@ -192,15 +198,15 @@
               <ul id="pair-list" aria-label="Pares e páginas sem correspondência"></ul>
             </details>
             <p id="comparison-message" role="status" hidden></p>
-            <div id="other-scroll">
+            <div id="other-scroll" role="region" aria-label="Página comparada" tabindex="0">
               <div id="other-paper">
                 <canvas id="otherCanvas"></canvas>
                 <div id="comparison-highlight" aria-hidden="true" hidden></div>
               </div>
             </div>
           </section>
-          <aside>
-            <h2>Apontamentos</h2>
+          <aside id="finding-panel" aria-labelledby="findings-title">
+            <h2 id="findings-title">Apontamentos</h2>
             <div class="finding-filters">
               <label class="finding-search">
                 Buscar apontamentos
@@ -238,7 +244,7 @@
               <label>Comentário<textarea id="comment" rows="3"></textarea></label>
               <section id="finding-conversation" aria-labelledby="conversation-title">
                 <h4 id="conversation-title">Conversa e situação</h4>
-                <p>Situação <strong id="status"></strong></p>
+                <p>Situação <strong id="status" tabindex="-1"></strong></p>
                 <div class="finding-mark-actions" id="finding-status-actions">
                   <button type="button" data-status="Respondido">Marcar como respondido</button>
                   <button type="button" data-status="Verificado">Verificar</button>
