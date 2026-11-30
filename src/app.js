@@ -187,6 +187,7 @@ const viewportCursor = connectViewport({
 for (const k of kinds) $("tool").add(new Option(k, k));
 for (const s of statuses) $("filter").add(new Option(s, s));
 const replyDrafts = new Map();
+const hasUnsentReply = () => review?.findings.some(({ id }) => replyDrafts.get(id)?.trim());
 const statusActions = $("finding-status-actions").querySelectorAll("[data-status]");
 async function run(fn) {
   if (busy) return;
@@ -561,9 +562,12 @@ async function show(n) {
   }
 }
 async function load(input) {
+  const pendingReply = hasUnsentReply();
   if (
     !input ||
-    (history.dirty && !confirm("Descartar as alterações que ainda não foram salvas?"))
+    ((history.dirty || pendingReply) && !confirm(pendingReply
+      ? "Descartar as respostas não adicionadas e outras alterações não salvas?"
+      : "Descartar as alterações que ainda não foram salvas?"))
   )
     return;
   const saved = input.name.toLowerCase().endsWith(".revisa");
@@ -1276,7 +1280,7 @@ $("export-report").onclick = () =>
 window.addEventListener("beforeunload", (e) => {
   const pendingText = editingField &&
     editingField.element.value !== editingField.record[editingField.key];
-  if (history.dirty || pendingText) {
+  if (history.dirty || pendingText || hasUnsentReply()) {
     e.preventDefault();
     e.returnValue = "";
   }

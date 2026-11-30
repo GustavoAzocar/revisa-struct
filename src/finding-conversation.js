@@ -24,6 +24,11 @@ function oldReply(value, stamp, sourceFindingId) {
 }
 
 export function findingConversation(finding) {
+  if (finding.replyHistory) {
+    const replies = finding.replyHistory.map((entry) => ({ ...entry, field: "reply" }));
+    const changes = (finding.events ?? []).filter(({ field }) => field === "status");
+    return [...replies, ...changes].sort((a, b) => (a.at ?? "").localeCompare(b.at ?? ""));
+  }
   const timeline = [];
   const previousReplies = new Map();
   for (const event of finding.events ?? []) {
@@ -42,4 +47,16 @@ export function findingConversation(finding) {
     timeline.unshift(oldReply(finding.reply, finding.replyAttribution));
   }
   return timeline;
+}
+
+export function groupedReplies(target, source) {
+  const repliesOf = (finding, origin) => findingConversation(finding)
+    .filter(({ field }) => field === "reply")
+    .map(({ value, at, author, sourceFindingId = origin }) => ({
+      value,
+      ...(at !== undefined && { at, author }),
+      ...(sourceFindingId !== undefined && { sourceFindingId }),
+    }));
+  const moved = repliesOf(source, source.id);
+  return moved.length ? [...repliesOf(target), ...moved] : null;
 }

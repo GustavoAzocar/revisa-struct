@@ -1,7 +1,7 @@
 import { validTextAnchor } from "./text-anchor.js";
 import { wrapCalloutText } from "./callout.js";
 import { validReference } from "./finding-references.js";
-import { validAttribution, validIntervention, validUtcDate } from "./authorship.js";
+import { validAttribution, validConversationReply, validIntervention, validUtcDate } from "./authorship.js";
 
 export const kinds = [
   "Nota",
@@ -145,6 +145,8 @@ function validateReview(review) {
     if ((finding.createdAt !== undefined && !validUtcDate(finding.createdAt)) ||
         (finding.replyAttribution !== undefined &&
           (!finding.reply.trim() || !validAttribution(finding.replyAttribution))) ||
+        (finding.replyHistory !== undefined && (!Array.isArray(finding.replyHistory) ||
+          !finding.replyHistory.length || !finding.replyHistory.every(validConversationReply))) ||
         (finding.events !== undefined && (!Array.isArray(finding.events) ||
           !finding.events.every((event) => validIntervention(event, statuses))))) {
       throw Error("Dados de autoria inválidos no apontamento " + ref(finding.id) + ".");
@@ -230,8 +232,9 @@ export function pack(pdf, review) {
   const hasAuthorship = review.findings.some(({ createdAt, replyAttribution, events }) =>
     createdAt || replyAttribution || events?.length) ||
     review.marks.some(({ author, createdAt }) => author !== undefined || createdAt !== undefined);
-  const hasEvidence = review.findings.some(({ events }) => events?.some(({ evidence }) => evidence));
-  const version = hasEvidence ? evidenceMagic : hasAuthorship ? authorshipMagic :
+  const needsVersion6 = review.findings.some(({ events, replyHistory }) =>
+    replyHistory || events?.some(({ evidence }) => evidence));
+  const version = needsVersion6 ? evidenceMagic : hasAuthorship ? authorshipMagic :
     review.findings.some(({ references }) => references?.length)
     ? referenceMagic
     : review.marks.some(({ textAnchor }) => textAnchor) ? textMagic : modelMagic;

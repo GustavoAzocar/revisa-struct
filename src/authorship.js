@@ -19,6 +19,14 @@ export function validUtcDate(value) {
 export const validAttribution = (stamp) =>
   typeof stamp?.author === "string" && validUtcDate(stamp.at);
 
+const validSource = (id) => id === undefined || (Number.isSafeInteger(id) && id >= 1);
+
+export function validConversationReply(reply) {
+  return typeof reply?.value === "string" && Boolean(reply.value.trim()) &&
+    ((reply.author === undefined && reply.at === undefined) || validAttribution(reply)) &&
+    validSource(reply.sourceFindingId);
+}
+
 function validEvidenceDecision(field, value, reason, evidence) {
   return field === "status" && (value === "Verificado" || value === "Aberto") &&
     typeof reason === "string" && Boolean(reason.trim()) && validComparisonEvidence(evidence);
@@ -33,8 +41,7 @@ export function validIntervention(event, statuses) {
     (event.reason === undefined ||
       (event.field === "status" && typeof event.reason === "string" && Boolean(event.reason.trim()))) &&
     (event.evidence === undefined || validEvidenceDecision(event.field, event.value, event.reason, event.evidence)) &&
-    (event.sourceFindingId === undefined ||
-      (Number.isSafeInteger(event.sourceFindingId) && event.sourceFindingId >= 1));
+    validSource(event.sourceFindingId);
 }
 
 export const authorName = (author) => author?.trim() || "Autor não informado";
@@ -63,8 +70,10 @@ export function recordIntervention(
   });
   finding[field] = value;
   if (field === "reply") {
-    if (value.trim()) finding.replyAttribution = stamp;
-    else delete finding.replyAttribution;
+    if (value.trim()) {
+      finding.replyAttribution = stamp;
+      finding.replyHistory?.push({ value, ...stamp });
+    } else delete finding.replyAttribution;
   }
   return true;
 }
