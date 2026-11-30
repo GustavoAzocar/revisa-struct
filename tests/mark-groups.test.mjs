@@ -3,6 +3,7 @@ import test from "node:test";
 import { linkMark, releaseMarks, startFinding } from "../src/mark-groups.js";
 import { pack, unpack } from "../src/review.js";
 import { creationBy, recordIntervention } from "../src/authorship.js";
+import { appendFindingReply, findingConversation } from "../src/finding-conversation.js";
 
 const geometry = [[0.1, 0.2], [0.3, 0.4]];
 const finding = (id, fields = {}) => ({
@@ -65,11 +66,48 @@ test("a fusão mantém o criador do destino e não atribui duas respostas a uma 
   assert.deepEqual(merged.events.map(({ author, sourceFindingId }) => [author, sourceFindingId]), [
     ["Bruno", 2], ["Caio", undefined],
   ]);
+  assert.deepEqual(findingConversation(merged).map(({ value, author, sourceFindingId }) => [
+    value, author, sourceFindingId,
+  ]), [["Verificado", "Bruno", 2], ["Aferido", "Caio", undefined]]);
   const noReply = { ...source, findings: [finding(1), from] };
   const [adopted] = linkMark(noReply, 2, 1).state.findings;
   assert.equal(adopted.author, "", "transferir a resposta não infere o autor original");
   assert.equal(adopted.reply, "Verificado");
   assert.deepEqual(adopted.replyAttribution, from.replyAttribution);
+});
+
+test("agrupar preserva respostas de texto igual, autoria e mensagens novas ao reabrir", async () => {
+  const reply = "Conferido.";
+  const target = finding(1, { reply: "Resposta legada", status: "Respondido" });
+  const from = finding(2, { reply, status: "Respondido", replyAttribution: {
+    author: "Bruno", at: "2026-11-29T11:01:00.000Z",
+  } });
+  appendFindingReply(target, reply, "Ana", new Date("2026-11-29T11:00:00.000Z"));
+  const initial = review([target, from], [mark(1, 1), mark(2, 2)]);
+  const result = { ...initial, ...linkMark(initial, 2, 1).state };
+  const [combined] = result.findings;
+  assert.equal(combined.reply, reply);
+  appendFindingReply(combined, "Retorno novo.", "Carla", new Date("2026-11-29T11:02:00.000Z"));
+  const pdf = Uint8Array.of(37, 80, 68, 70);
+  const document = pack(pdf, result);
+  assert.equal(await document.slice(0, 8).text(), "REVISA06");
+  const restored = unpack(new Uint8Array(await document.arrayBuffer()));
+  assert.deepEqual(restored.pdf, pdf);
+  const messages = findingConversation(restored.review.findings[0]);
+  assert.deepEqual(messages.map(({ value, author, sourceFindingId }) => [value, author, sourceFindingId]), [
+    ["Resposta legada", undefined, undefined],
+    [reply, "Ana", undefined],
+    [reply, "Bruno", 2],
+    ["Retorno novo.", "Carla", undefined],
+  ]);
+  assert.equal(messages[0].at, undefined);
+  assert.equal(target.replyHistory, undefined);
+  assert.equal(from.replyHistory, undefined);
+});
+
+test("o arquivo não aceita carimbo de autoria incompleto em respostas agrupadas", () => {
+  const target = finding(1, { replyHistory: [{ value: "legado", author: "Ana" }] });
+  assert.throws(() => pack(Uint8Array.of(37, 80, 68, 70), review([target], [])), /Dados de autoria inválidos/);
 });
 
 test("mover parte de um grupo deixa os textos com as marcas restantes", () => {

@@ -401,24 +401,85 @@ body.busy main {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(180px, 230px);
 }
 #comparison {
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   padding: 12px;
   border-left: 1px solid #aaa;
   background: #eeeae2;
 }
-#comparison > div {
+.comparison-toolbar,
+.pair-editor {
   display: flex;
   gap: 6px;
   align-items: center;
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
+.comparison-toolbar > strong,
+.pair-editor p {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+#pairing {
+  margin: 0 0 8px;
+}
+#pairing summary {
+  cursor: pointer;
+}
+.pair-editor {
+  margin-top: 6px;
+}
+.pair-editor p {
+  margin: 0;
+}
+#pair-other {
+  width: 5rem;
+}
+#pair-list {
+  max-height: 9rem;
+  overflow: auto;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#pair-list li + li {
+  margin-top: 4px;
+}
+#pair-list button {
+  text-align: left;
+  width: 100%;
+}
+#comparison-message,
+#other-page-label {
+  font-size: .84rem;
+}
 #otherPage {
   width: 65px;
 }
-#otherCanvas {
-  max-width: 100%;
-  height: auto;
+#other-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  padding: 18px;
+  background: #ddd9d1;
+  touch-action: none;
+}
+.comparing #scroll {
+  overflow-anchor: none;
+}
+#other-paper {
+  position: relative;
+  margin: auto;
+  background: white;
+}
+#other-scroll.pan-enabled #other-paper {
+  cursor: grab;
+}
+#other-scroll.pan-active #other-paper {
+  cursor: grabbing;
 }
 .textLayer {
   position: absolute;
@@ -569,6 +630,22 @@ body.busy main {
   font-size: 13px;
   color: #524b42;
 }
+#conversation-list {
+  list-style: none;
+  padding: 0;
+}
+#conversation-list li {
+  border-top: 1px solid #ddd5c8;
+  padding: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+#conversation-list .attribution {
+  margin: .2rem 0;
+}
+.conversation-text {
+  margin: .25rem 0 0;
+  white-space: pre-wrap;
+}
 #quote-list blockquote {
   border-left: 3px solid #e0b345;
   margin: 6px 0 10px;
@@ -701,5 +778,26 @@ body.busy main {
   border: 2px dashed #155bbd;
   outline: 1px solid white;
   background: #1e69ae24;
+  pointer-events: none;
+}
+
+#comparison-evidence {
+  min-inline-size: 0;
+  margin: 12px 0;
+  border: 1px solid #d9d2c7;
+  border-radius: 6px;
+}
+#evidence-description,
+.comparison-evidence-label {
+  overflow-wrap: anywhere;
+  font-size: .85rem;
+}
+#other-scroll #other-paper.evidence-selecting {
+  cursor: crosshair;
+}
+#comparison-highlight {
+  position: absolute;
+  border: 2px solid #176c8a;
+  background: #49abd836;
   pointer-events: none;
 }

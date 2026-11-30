@@ -1,5 +1,6 @@
 import { ref } from "./review.js";
 import { describeAttribution } from "./authorship.js";
+import { groupedReplies } from "./finding-conversation.js";
 
 const fields = [
   ["comment", "Comentário"],
@@ -19,6 +20,9 @@ export function linkMark(review, markId, targetId) {
   if (!source) return { state: { marks, findings: review.findings }, target, source: null, conflicts: [] };
 
   const merged = { ...target };
+  // The joined text in reply is a compatibility summary, not a new message.
+  const history = groupedReplies(target, source);
+  if (history) merged.replyHistory = history;
   if (source.references?.length) {
     merged.references = [...(target.references ?? []), ...source.references];
   }

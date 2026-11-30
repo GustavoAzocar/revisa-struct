@@ -143,7 +143,7 @@ test("distingue arquivo truncado, versão desconhecida e metadados inválidos", 
   const bytes = fixture("REVISA02", grouped);
   assert.throws(() => unpack(bytes.subarray(0, 12)), /Revisão incompleta/);
   assert.throws(
-    () => unpack(fixture("REVISA06", grouped)),
+    () => unpack(fixture("REVISA99", grouped)),
     /versão.*desconhecida/i,
   );
   bytes[12] = 255;

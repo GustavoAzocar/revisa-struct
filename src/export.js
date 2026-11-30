@@ -2,6 +2,7 @@ import { paint, ref } from "./review.js";
 import { reportWriter } from "./report-layout.js";
 import { describeReference } from "./finding-references.js";
 import { describeAttribution } from "./authorship.js";
+import { findingConversation } from "./finding-conversation.js";
 
 function canvas(width, height) {
   const c = document.createElement("canvas");
@@ -133,10 +134,16 @@ async function appendReport(out, source, review) {
     }
     await paragraph("Autor original: " + describeAttribution(finding.author, finding.createdAt));
     if (finding.comment) await paragraph(finding.comment);
-    if (finding.reply.trim()) {
-      await paragraph("Resposta: " + finding.reply);
-      const attribution = finding.replyAttribution;
-      await paragraph("Autoria da resposta: " + describeAttribution(attribution?.author, attribution?.at));
+    for (const entry of findingConversation(finding)) {
+      const attribution = describeAttribution(entry.author, entry.at);
+      const origin = entry.sourceFindingId ? " · " + ref(entry.sourceFindingId) : "";
+      if (entry.field === "reply") {
+        await paragraph("Resposta: " + entry.value);
+        await paragraph("Autoria da resposta: " + attribution + origin);
+      } else {
+        await paragraph("Situação · " + entry.previous + " → " + entry.value + " · " + attribution + origin);
+        if (entry.reason) await paragraph("Justificativa · " + entry.reason);
+      }
     }
     if (finding.references?.length) {
       writer.reserve(42);

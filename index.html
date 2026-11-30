@@ -152,14 +152,52 @@
             </div>
           </div>
           <section id="comparison" hidden>
-            <div>
+            <div class="comparison-toolbar">
               <strong id="otherName"></strong>
-              <label
-                >Página <input type="number" id="otherPage" value="1" min="1"
-              /></label>
-              <button id="closeCompare">Fechar</button>
+              <label>Modo
+                <select id="comparison-mode">
+                  <option value="independent">Independente</option>
+                  <option value="paired">Páginas pareadas</option>
+                </select>
+              </label>
+              <label>Página comparada <input type="number" id="otherPage" value="1" min="1" /></label>
+              <span id="other-page-label" hidden></span>
+              <label>Zoom da comparação
+                <select id="other-zoom">
+                  <option value="fit">Ajustar largura</option>
+                  <option value="whole">Ajustar página</option>
+                  <option value=".75">75%</option>
+                  <option value="1">100%</option>
+                  <option value="1.5">150%</option>
+                  <option value="2">200%</option>
+                  <option value="3">300%</option>
+                  <option id="other-custom-zoom" value="custom" hidden></option>
+                </select>
+              </label>
+              <label title="Mantém a posição relativa na folha exibida e o zoom relativo à largura de cada painel">
+                <input id="comparison-link" type="checkbox" disabled /> Sincronizar pan e zoom
+              </label>
+              <button id="closeCompare" type="button">Fechar</button>
             </div>
-            <canvas id="otherCanvas"></canvas>
+            <details id="pairing">
+              <summary>Pares de páginas</summary>
+              <div class="pair-editor">
+                <p>Origem <strong id="pair-base-name"></strong> · <span id="pair-base-page"></span></p>
+                <label>Página comparada para parear
+                  <input type="number" id="pair-other" min="1" step="1" />
+                </label>
+                <button id="pair-save" type="button">Salvar par</button>
+                <button id="pair-clear" type="button">Desvincular</button>
+              </div>
+              <ul id="pair-list" aria-label="Pares e páginas sem correspondência"></ul>
+            </details>
+            <p id="comparison-message" role="status" hidden></p>
+            <div id="other-scroll">
+              <div id="other-paper">
+                <canvas id="otherCanvas"></canvas>
+                <div id="comparison-highlight" aria-hidden="true" hidden></div>
+              </div>
+            </div>
           </section>
           <aside>
             <h2>Apontamentos</h2>
@@ -198,10 +236,34 @@
               <label>Autor original<input id="author" placeholder="Autor não informado" readonly /></label>
               <p class="attribution" id="finding-created"></p>
               <label>Comentário<textarea id="comment" rows="3"></textarea></label>
-              <label>Resposta<textarea id="reply" rows="2"></textarea></label>
-              <p class="attribution" id="reply-attribution" hidden></p>
-              <label>Situação<select id="status"></select></label>
+              <section id="finding-conversation" aria-labelledby="conversation-title">
+                <h4 id="conversation-title">Conversa e situação</h4>
+                <p>Situação <strong id="status"></strong></p>
+                <div class="finding-mark-actions" id="finding-status-actions">
+                  <button type="button" data-status="Respondido">Marcar como respondido</button>
+                  <button type="button" data-status="Verificado">Verificar</button>
+                  <button type="button" data-status="Aberto">Reabrir</button>
+                </div>
+                <ol id="conversation-list" aria-label="Histórico do apontamento" hidden></ol>
+                <label>Nova resposta<textarea id="reply" rows="2"></textarea></label>
+                <button type="button" id="send-reply" disabled>Adicionar resposta</button>
+              </section>
               <p class="attribution" id="last-intervention" hidden></p>
+              <fieldset id="comparison-evidence" hidden>
+                <legend>Conferência na revisão comparada</legend>
+                <p id="evidence-description" role="status"></p>
+                <div class="finding-mark-actions">
+                  <button id="evidence-region" type="button" aria-pressed="false">Selecionar região</button>
+                  <button id="evidence-whole-page" type="button">Usar página inteira</button>
+                </div>
+                <label>Justificativa
+                  <textarea id="evidence-reason" rows="2" maxlength="500"></textarea>
+                </label>
+                <div class="finding-mark-actions">
+                  <button id="evidence-verify" type="button">Verificar com evidência</button>
+                  <button id="evidence-reopen" type="button">Reabrir com evidência</button>
+                </div>
+              </fieldset>
               <section id="finding-quotes" aria-label="Trechos citados" hidden>
                 <h4>Trechos citados</h4>
                 <ul id="quote-list"></ul>

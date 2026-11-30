@@ -1,5 +1,6 @@
 import { ref } from "./review.js";
 import { referenceLocation } from "./finding-references.js";
+import { findingConversation } from "./finding-conversation.js";
 
 const authorName = ({ author }) => author.trim();
 const authorOrder = new Intl.Collator("pt-BR");
@@ -37,7 +38,8 @@ export function filterFindings(
     if (status !== null && finding.status !== status) return false;
     if (!terms.length) return true;
     const text = fold([
-      ref(finding.id), finding.author, finding.comment, finding.reply,
+      ref(finding.id), finding.author, finding.comment,
+      ...findingConversation(finding).filter(({ field }) => field === "reply").map(({ value }) => value),
       ...(quotesByFinding.get(finding.id) ?? []),
       ...references.map(({ description }) => description),
     ].join(" "));
