@@ -54,22 +54,27 @@
             <select id="tool">
               <option>Ler</option>
               <option>Selecionar</option>
+              <option>Mão</option>
             </select></label
-          ><button id="undo" title="Ctrl+Z">Desfazer</button
+          ><button id="toggle-thumbnails" type="button" aria-controls="document-navigation" aria-expanded="false">Miniaturas</button>
+          <button id="toggle-outline" type="button" aria-controls="document-navigation" aria-expanded="false" hidden>Sumário</button>
+          <button id="undo" title="Ctrl+Z">Desfazer</button
           ><button id="redo" title="Ctrl+Shift+Z">Refazer</button
           ><button id="prev" aria-label="Página anterior">‹</button
           ><label>Página <input type="number" id="page" min="1" /></label
-          ><span id="total"></span
+          ><span id="total"></span><span id="page-label" hidden></span
           ><button id="next" aria-label="Próxima página">›</button
           ><label
             >Zoom
             <select id="zoom">
               <option value="fit">Ajustar largura</option>
+              <option value="whole">Ajustar página</option>
               <option value=".75">75%</option>
               <option value="1">100%</option>
               <option value="1.5">150%</option>
               <option value="2">200%</option>
               <option value="3">300%</option>
+              <option id="custom-zoom" value="custom" hidden></option>
             </select></label
           >
         </div>
@@ -122,15 +127,25 @@
             aria-label="Buscar no PDF"
             id="query"
             placeholder="Buscar texto no PDF"
-          /><button id="find">Localizar página</button>
+          /><button id="find">Buscar</button>
+          ><button id="find-prev" aria-label="Ocorrência anterior" disabled>‹</button>
+          ><button id="find-next" aria-label="Próxima ocorrência" disabled>›</button>
+          ><span id="find-status" role="status">Digite o texto a localizar.</span
           ><button id="comment-selection" disabled>Comentar seleção de texto</button
           ><button id="compare">Comparar com outro PDF</button
           ><input type="file" accept=".pdf" hidden id="otherFile" />
         </div>
         <div class="split">
-          <div id="scroll">
-            <div id="paper">
-              <canvas id="pageCanvas"></canvas><canvas id="marks"></canvas>
+          <div id="viewer">
+            <section id="document-navigation" aria-label="Navegação do PDF" hidden>
+              <div id="thumbnail-list" aria-label="Miniaturas de páginas" hidden></div>
+              <div id="outline-list" aria-label="Sumário do PDF" hidden></div>
+            </section>
+            <div id="scroll">
+              <div id="paper">
+                <canvas id="pageCanvas"></canvas><canvas id="marks"></canvas>
+                <div id="find-overlay" aria-hidden="true"></div>
+              </div>
             </div>
           </div>
           <section id="comparison" hidden>
