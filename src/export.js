@@ -1,6 +1,7 @@
 import { paint, ref } from "./review.js";
 import { reportWriter } from "./report-layout.js";
 import { describeReference } from "./finding-references.js";
+import { describeAttribution } from "./authorship.js";
 
 function canvas(width, height) {
   const c = document.createElement("canvas");
@@ -130,9 +131,13 @@ async function appendReport(out, source, review) {
         if (mark.textAnchor) await paragraph("Trecho citado · " + mark.textAnchor.quote);
       }
     }
-    if (finding.author) await paragraph("Autor: " + finding.author);
+    await paragraph("Autor original: " + describeAttribution(finding.author, finding.createdAt));
     if (finding.comment) await paragraph(finding.comment);
-    if (finding.reply) await paragraph("Resposta: " + finding.reply);
+    if (finding.reply.trim()) {
+      await paragraph("Resposta: " + finding.reply);
+      const attribution = finding.replyAttribution;
+      await paragraph("Autoria da resposta: " + describeAttribution(attribution?.author, attribution?.at));
+    }
     if (finding.references?.length) {
       writer.reserve(42);
       await paragraph("Referências no PDF", true);

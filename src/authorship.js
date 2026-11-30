@@ -1,0 +1,48 @@
+const utcDate = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short", timeStyle: "short", timeZone: "UTC",
+});
+
+export const interventionLabels = {
+  comment: "Comentário",
+  reply: "Resposta",
+  status: "Situação",
+};
+
+export function validUtcDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString() === value;
+}
+
+export const validAttribution = (stamp) =>
+  typeof stamp?.author === "string" && validUtcDate(stamp.at);
+
+export function validIntervention(event, statuses) {
+  return validAttribution(event) && Object.hasOwn(interventionLabels, event.field) &&
+    typeof event.previous === "string" && typeof event.value === "string" &&
+    (event.field !== "status" || (statuses.includes(event.previous) && statuses.includes(event.value))) &&
+    (event.sourceFindingId === undefined ||
+      (Number.isSafeInteger(event.sourceFindingId) && event.sourceFindingId >= 1));
+}
+
+export const authorName = (author) => author?.trim() || "Autor não informado";
+export const formatUtcDate = (at) => at ? utcDate.format(new Date(at)) + " UTC" : "Data não registrada";
+export const describeAttribution = (author, at) => authorName(author) + " · " + formatUtcDate(at);
+
+export function creationBy(author, now = new Date()) {
+  return { author, createdAt: now.toISOString() };
+}
+
+export function recordIntervention(finding, field, value, author, now = new Date()) {
+  if (!Object.hasOwn(interventionLabels, field)) throw Error("Campo de intervenção inválido.");
+  const previous = finding[field];
+  if (previous === value) return false;
+  const stamp = { author, at: now.toISOString() };
+  (finding.events ??= []).push({ field, previous, value, ...stamp });
+  finding[field] = value;
+  if (field === "reply") {
+    if (value.trim()) finding.replyAttribution = stamp;
+    else delete finding.replyAttribution;
+  }
+  return true;
+}

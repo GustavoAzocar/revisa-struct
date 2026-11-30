@@ -1,6 +1,7 @@
 import { validTextAnchor } from "./text-anchor.js";
 import { wrapCalloutText } from "./callout.js";
 import { validReference } from "./finding-references.js";
+import { validAttribution, validIntervention, validUtcDate } from "./authorship.js";
 
 export const kinds = [
   "Nota",
@@ -16,6 +17,7 @@ const legacyMagic = "REVISA01";
 const modelMagic = "REVISA02";
 const textMagic = "REVISA03";
 const referenceMagic = "REVISA04";
+const authorshipMagic = "REVISA05";
 const magicLength = modelMagic.length;
 const headerSize = 12;
 const encode = new TextEncoder();
@@ -67,7 +69,7 @@ export function appendMarks(
   page,
   marks,
   target,
-  { author = "", comment = "" } = {},
+  { author = "", comment = "", createdAt } = {},
 ) {
   if (!marks.length)
     throw Error("O lançamento precisa de pelo menos uma marca.");
@@ -87,6 +89,7 @@ export function appendMarks(
       id: findingId,
       page,
       author,
+      ...(createdAt !== undefined && { createdAt }),
       comment,
       reply: "",
       status: "Aberto",
@@ -101,6 +104,7 @@ export function appendMarks(
     id: review.lastMarkId + index + 1,
     page,
     findingId,
+    ...(createdAt !== undefined && { author, createdAt }),
   }));
   if (newFinding) {
     review.findings.push(finding);
@@ -137,6 +141,13 @@ function validateReview(review) {
       )
     )
       throw Error("Dados inválidos no apontamento " + ref(finding.id) + ".");
+    if ((finding.createdAt !== undefined && !validUtcDate(finding.createdAt)) ||
+        (finding.replyAttribution !== undefined &&
+          (!finding.reply.trim() || !validAttribution(finding.replyAttribution))) ||
+        (finding.events !== undefined && (!Array.isArray(finding.events) ||
+          !finding.events.every((event) => validIntervention(event, statuses))))) {
+      throw Error("Dados de autoria inválidos no apontamento " + ref(finding.id) + ".");
+    }
     if (finding.references !== undefined &&
         (!Array.isArray(finding.references) || !finding.references.every((reference) => validReference(reference)))) {
       throw Error("Referência interna inválida no apontamento " + ref(finding.id) + ".");
@@ -175,6 +186,10 @@ function validateReview(review) {
       );
     if (mark.style !== undefined && !validStyle(mark.style))
       throw Error("Aparência inválida na marca " + mark.id + ".");
+    if ((mark.author !== undefined && typeof mark.author !== "string") ||
+        (mark.createdAt !== undefined && !validUtcDate(mark.createdAt))) {
+      throw Error("Dados de autoria inválidos na marca " + mark.id + ".");
+    }
     if (
       mark.kind === "Chamada" &&
       (!validCalloutBox(mark.points) ||
@@ -211,7 +226,10 @@ export function pack(pdf, review) {
   validateReview(review);
   const meta = encode.encode(JSON.stringify(review));
   const header = new Uint8Array(headerSize);
-  const version = review.findings.some(({ references }) => references?.length)
+  const hasAuthorship = review.findings.some(({ createdAt, replyAttribution, events }) =>
+    createdAt || replyAttribution || events?.length) ||
+    review.marks.some(({ author, createdAt }) => author !== undefined || createdAt !== undefined);
+  const version = hasAuthorship ? authorshipMagic : review.findings.some(({ references }) => references?.length)
     ? referenceMagic
     : review.marks.some(({ textAnchor }) => textAnchor) ? textMagic : modelMagic;
   header.set(encode.encode(version));
@@ -224,7 +242,7 @@ export function pack(pdf, review) {
 export function unpack(bytes) {
   if (bytes.length < headerSize) throw Error("Revisão incompleta.");
   const version = String.fromCharCode(...bytes.subarray(0, magicLength));
-  if (![legacyMagic, modelMagic, textMagic, referenceMagic].includes(version))
+  if (![legacyMagic, modelMagic, textMagic, referenceMagic, authorshipMagic].includes(version))
     throw Error("Versão de arquivo .revisa desconhecida.");
   const header = new DataView(bytes.buffer, bytes.byteOffset, headerSize);
   const end = headerSize + header.getUint32(magicLength);

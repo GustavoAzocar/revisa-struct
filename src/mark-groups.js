@@ -1,7 +1,7 @@
 import { ref } from "./review.js";
+import { describeAttribution } from "./authorship.js";
 
 const fields = [
-  ["author", "Autor"],
   ["comment", "Comentário"],
   ["reply", "Resposta"],
 ];
@@ -23,16 +23,24 @@ export function linkMark(review, markId, targetId) {
     merged.references = [...(target.references ?? []), ...source.references];
   }
   const conflicts = [];
+  if (target.author.trim() && source.author.trim() && target.author !== source.author)
+    conflicts.push("Autor");
   for (const [key, label] of fields) {
     if (!source[key].trim() || source[key] === target[key]) continue;
     if (!target[key].trim()) {
       merged[key] = source[key];
+      if (key === "reply" && source.replyAttribution)
+        merged.replyAttribution = source.replyAttribution;
     } else {
       conflicts.push(label);
-      merged[key] = key === "author"
-        ? target[key] + " · " + source[key]
-        : target[key] + "\n\n" + ref(source.id) + "\n" + source[key];
+      merged[key] = target[key] + "\n\n" + ref(source.id) + "\n" + source[key];
+      if (key === "reply") delete merged.replyAttribution;
     }
+  }
+  if (source.author.trim() || source.createdAt) {
+    const origin = "Origem de " + ref(source.id) + " · " +
+      describeAttribution(source.author, source.createdAt);
+    merged.comment = [merged.comment, origin].filter(Boolean).join("\n\n");
   }
   if (target.status === "Aberto") {
     merged.status = source.status;
@@ -40,6 +48,11 @@ export function linkMark(review, markId, targetId) {
     conflicts.push("Situação");
     const note = "Situação anterior de " + ref(source.id) + " · " + source.status;
     merged.comment = [merged.comment, note].filter(Boolean).join("\n\n");
+  }
+  if (source.events?.length) {
+    merged.events = [...(target.events ?? []), ...source.events.map((event) => ({
+      ...event, sourceFindingId: event.sourceFindingId ?? source.id,
+    }))].sort((a, b) => a.at.localeCompare(b.at));
   }
   const findings = review.findings
     .filter((item) => item !== source)
@@ -56,7 +69,7 @@ export function releaseMarks(review, findingId, markId = null) {
   };
 }
 
-export function startFinding(review, markId) {
+export function startFinding(review, markId, { author = "", createdAt } = {}) {
   const mark = review.marks.find(({ id, findingId }) => id === markId && findingId === null);
   if (!mark) return null;
   const id = review.lastFindingId + 1;
@@ -64,7 +77,8 @@ export function startFinding(review, markId) {
   const finding = {
     id,
     page: mark.page,
-    author: "",
+    author,
+    ...(createdAt !== undefined && { createdAt }),
     comment: "",
     reply: "",
     status: "Aberto",

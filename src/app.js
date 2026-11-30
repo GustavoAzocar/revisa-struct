@@ -34,6 +34,10 @@ import { choose, deliver } from "./io.js";
 import { annotated, report } from "./export.js";
 import { placeModel } from "./library.js";
 import { connectLibrary } from "./library-panel.js";
+import {
+  creationBy, describeAttribution, formatUtcDate, interventionLabels, recordIntervention,
+} from "./authorship.js";
+import { connectReviewerProfile } from "./reviewer-profile.js";
 const pdfModule = "/vendor/pdfjs/pdf.min.mjs";
 const pdfjs = await import(/* @vite-ignore */ pdfModule);
 pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
@@ -142,6 +146,14 @@ const references = connectReferencePanel({
     updateTextAction();
   },
 });
+const reviewer = connectReviewerProfile({
+  beforeOpen() {
+    finishField();
+    cancelPointer();
+    references.cancelPicking();
+  },
+  message,
+});
 const viewportCursor = connectViewport({
   area: viewerScroll,
   paper: $("paper"),
@@ -240,6 +252,23 @@ function refreshQuotes() {
     return item;
   }));
 }
+function refreshAttribution(finding) {
+  $("finding-created").textContent = "Criação · " + formatUtcDate(finding.createdAt);
+  const reply = $("reply-attribution");
+  reply.hidden = !finding.reply.trim();
+  if (!reply.hidden) {
+    const stamp = finding.replyAttribution;
+    reply.textContent = "Autoria da resposta · " + describeAttribution(stamp?.author, stamp?.at);
+  }
+  const last = $("last-intervention");
+  const event = finding.events?.at(-1);
+  last.hidden = !event;
+  if (event) {
+    last.textContent = "Última intervenção · " + interventionLabels[event.field] + " · " +
+      describeAttribution(event.author, event.at);
+  }
+}
+
 function selectFinding(finding, mark = finding && primaryMark(finding)) {
   finishField();
   selected = finding?.id ?? null;
@@ -255,6 +284,7 @@ function selectFinding(finding, mark = finding && primaryMark(finding)) {
   if (finding) {
     for (const key of ["author", "comment", "reply", "status"])
       $(key).value = finding[key];
+    refreshAttribution(finding);
   }
   refreshFindingMarks();
   references.setFinding(finding);
@@ -670,7 +700,7 @@ textAction.onclick = () => {
     selection, activeTextLayer(), marksLayer.getBoundingClientRect(),
   );
   if (!geometry) return;
-  if (commitMarks([{ kind: "Destaque", ...geometry }], "new", { author: $("author").value })) {
+  if (commitMarks([{ kind: "Destaque", ...geometry }], "new")) {
     selection.removeAllRanges();
     updateTextAction();
     message("Trecho citado no apontamento " + ref(selected) + ".");
@@ -723,6 +753,9 @@ function refreshGroupControls() {
   $("group-summary").textContent = selected === null
     ? "Marca livre"
     : ref(selected) + " · " + count + (count === 1 ? " marca" : " marcas");
+  const attribution = $("mark-attribution");
+  attribution.hidden = !mark;
+  if (mark) attribution.textContent = "Autoria da marca · " + describeAttribution(mark.author, mark.createdAt);
   const target = $("group-target");
   const previous = target.value;
   const destinations = review.findings.filter(({ id }) => id !== mark?.findingId);
@@ -825,7 +858,7 @@ $("group-start").onclick = () => {
   const mark = selectedMark();
   if (!mark) return;
   try {
-    const next = startFinding(review, mark.id);
+    const next = startFinding(review, mark.id, creationBy(reviewer.name));
     if (next) applyGroupChange(
       next, mark.id, next.lastFindingId, "Apontamento " + ref(next.lastFindingId) + " criado.",
     );
@@ -959,7 +992,7 @@ function commitMarks(marks, target, fields = {}) {
   try {
     finishField();
     const before = snapshotReview(review);
-    const finding = appendMarks(review, pageNo, marks, target, fields);
+    const finding = appendMarks(review, pageNo, marks, target, { ...fields, ...creationBy(reviewer.name) });
     remember(before);
     changed();
     selectFinding(finding, review.marks.at(-marks.length));
@@ -1050,7 +1083,7 @@ marksLayer.onpointerup = (e) => {
   const mark = drawing;
   endPointer();
   if (!edit) {
-    commitMarks([mark], drawingTarget, { author: $("author").value });
+    commitMarks([mark], drawingTarget);
     return;
   }
   if (edit.preview.points !== edit.original.points) {
@@ -1065,10 +1098,12 @@ marksLayer.onpointerup = (e) => {
 function writeField(record, key, value) {
   if (!record || record[key] === value) return;
   remember();
-  record[key] = value;
+  if (key === "text") record[key] = value;
+  else recordIntervention(record, key, value, reviewer.name);
   changed();
   list();
   if (key === "text") refreshMarks();
+  else refreshAttribution(record);
 }
 
 function finishField(cancel = false) {
@@ -1079,7 +1114,7 @@ function finishField(cancel = false) {
   else writeField(record, key, element.value);
 }
 
-for (const [id, key] of [["author", "author"], ["comment", "comment"], ["reply", "reply"], ["selected-callout-text", "text"]]) {
+for (const [id, key] of [["comment", "comment"], ["reply", "reply"], ["selected-callout-text", "text"]]) {
   const element = $(id);
   element.onfocus = () => {
     const record = key === "text" ? selectedMark() : review.findings.find(({ id }) => id === selected);

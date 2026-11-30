@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { linkMark, releaseMarks, startFinding } from "../src/mark-groups.js";
 import { pack, unpack } from "../src/review.js";
+import { creationBy, recordIntervention } from "../src/authorship.js";
 
 const geometry = [[0.1, 0.2], [0.3, 0.4]];
 const finding = (id, fields = {}) => ({
@@ -40,12 +41,35 @@ test("mesclar apontamentos respondidos propõe preservar os textos de ambos", ()
   const plan = linkMark(source, 2, 1);
   assert.deepEqual(plan.conflicts, ["Autor", "Comentário", "Resposta", "Situação"]);
   const [merged] = plan.state.findings;
-  assert.equal(merged.author, "Ana · Bia");
+  assert.equal(merged.author, "Ana");
+  assert.match(merged.comment, /Origem de R-02 · Bia · Data não registrada/);
   assert.match(merged.comment, /Viga A[\s\S]+R-02[\s\S]+Viga B[\s\S]+Verificado/);
   assert.match(merged.reply, /Feito A[\s\S]+R-02[\s\S]+Feito B/);
   assert.equal(merged.status, "Respondido");
   assert.deepEqual(source.findings, [target, from]);
   assert.equal(source.marks[1].findingId, 2);
+});
+
+test("a fusão mantém o criador do destino e não atribui duas respostas a uma só pessoa", () => {
+  const createdAt = "2026-11-29T08:00:00.000Z";
+  const target = finding(1, { author: "Ana", createdAt });
+  const from = finding(2, { author: "Bia", createdAt: "2026-11-29T09:00:00.000Z" });
+  recordIntervention(target, "reply", "Aferido", "Caio", new Date("2026-11-29T12:00:00.000Z"));
+  recordIntervention(from, "reply", "Verificado", "Bruno", new Date("2026-11-29T11:00:00.000Z"));
+  const source = review([target, from], [mark(1, 1), mark(2, 2)]);
+  const [merged] = linkMark(source, 2, 1).state.findings;
+  assert.equal(merged.author, "Ana");
+  assert.equal(merged.createdAt, createdAt);
+  assert.equal(merged.replyAttribution, undefined);
+  assert.match(merged.comment, /Origem de R-02 · Bia · 29\/11\/2026.*UTC/);
+  assert.deepEqual(merged.events.map(({ author, sourceFindingId }) => [author, sourceFindingId]), [
+    ["Bruno", 2], ["Caio", undefined],
+  ]);
+  const noReply = { ...source, findings: [finding(1), from] };
+  const [adopted] = linkMark(noReply, 2, 1).state.findings;
+  assert.equal(adopted.author, "", "transferir a resposta não infere o autor original");
+  assert.equal(adopted.reply, "Verificado");
+  assert.deepEqual(adopted.replyAttribution, from.replyAttribution);
 });
 
 test("mover parte de um grupo deixa os textos com as marcas restantes", () => {
@@ -71,4 +95,14 @@ test("soltar uma marca ou todas preserva os textos e permite iniciar outro grupo
   assert.equal(started.lastFindingId, 5);
   assert.equal(started.findings[1].page, 2);
   assert.deepEqual(started.marks[2], { ...next.marks[2], findingId: 5 });
+});
+
+test("iniciar grupo a partir de uma marca livre mantém a autoria da marca", () => {
+  const first = creationBy("Ana", new Date("2026-11-29T09:00:00.000Z"));
+  const second = creationBy("Bruno", new Date("2026-11-29T10:00:00.000Z"));
+  const free = { ...mark(1, null), ...first };
+  const started = startFinding(review([], [free]), 1, second);
+  assert.equal(started.findings[0].author, second.author);
+  assert.equal(started.findings[0].createdAt, second.createdAt);
+  assert.deepEqual(started.marks[0], { ...free, findingId: 5 });
 });
