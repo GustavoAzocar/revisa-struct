@@ -11,6 +11,8 @@ authors = ["OpenStruct contributors"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+percent-encoding = "2"
+same-file = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"

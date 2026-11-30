@@ -1164,7 +1164,7 @@ $("save").onclick = () =>
       history.markSaved();
       changed();
       message("Revisão salva com o PDF original e os apontamentos.");
-    }
+    } else message("Gravação cancelada.");
   });
 $("export").onclick = () =>
   run(async () => {

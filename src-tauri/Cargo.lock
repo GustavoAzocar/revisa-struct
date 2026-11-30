@@ -1844,6 +1844,8 @@ dependencies = [
 name = "revisa-struct"
 version = "0.2.0"
 dependencies = [
+ "percent-encoding",
+ "same-file",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

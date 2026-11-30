@@ -1,8 +1,55 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod atomic_save;
+
+use std::{borrow::Cow, path::Path};
+use tauri::ipc::{InvokeBody, Request};
+use tauri_plugin_fs::FsExt;
+
+fn header<'a>(request: &'a Request<'_>, key: &str) -> Result<Option<Cow<'a, str>>, String> {
+    request
+        .headers()
+        .get(key)
+        .map(|value| {
+            percent_encoding::percent_decode(value.as_bytes())
+                .decode_utf8()
+                .map_err(|_| "Caminho de gravação inválido.".into())
+        })
+        .transpose()
+}
+
+#[tauri::command]
+async fn save_atomic(window: tauri::Webview, request: Request<'_>) -> Result<(), String> {
+    let destination = header(&request, "revisa-destination")?.ok_or("Destino não informado.")?;
+    let extension = header(&request, "revisa-extension")?.ok_or("Extensão não informada.")?;
+    let source = header(&request, "revisa-source")?;
+    let path = Path::new(destination.as_ref());
+    if !window.fs_scope().is_allowed(path) {
+        return Err("Selecione o destino no diálogo de gravação.".into());
+    }
+
+    let bytes = match request.body() {
+        InvokeBody::Raw(data) => Cow::Borrowed(data.as_slice()),
+        InvokeBody::Json(data) => Cow::Owned(
+            data.as_array()
+                .ok_or("Conteúdo para gravação inválido.")?
+                .iter()
+                .map(|value| {
+                    value
+                        .as_u64()
+                        .and_then(|n| u8::try_from(n).ok())
+                        .ok_or("Byte inválido.")
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+    };
+    atomic_save::save(path, &extension, source.as_deref().map(Path::new), &bytes)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .invoke_handler(tauri::generate_handler![save_atomic])
         .run(tauri::generate_context!())
         .expect("Falha ao iniciar RevisaStruct");
 }
