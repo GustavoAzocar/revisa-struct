@@ -162,6 +162,21 @@
               </label>
               <label>Página comparada <input type="number" id="otherPage" value="1" min="1" /></label>
               <span id="other-page-label" hidden></span>
+              <label>Zoom da comparação
+                <select id="other-zoom">
+                  <option value="fit">Ajustar largura</option>
+                  <option value="whole">Ajustar página</option>
+                  <option value=".75">75%</option>
+                  <option value="1">100%</option>
+                  <option value="1.5">150%</option>
+                  <option value="2">200%</option>
+                  <option value="3">300%</option>
+                  <option id="other-custom-zoom" value="custom" hidden></option>
+                </select>
+              </label>
+              <label title="Mantém a posição relativa na folha exibida e o zoom relativo à largura de cada painel">
+                <input id="comparison-link" type="checkbox" disabled /> Sincronizar pan e zoom
+              </label>
               <button id="closeCompare" type="button">Fechar</button>
             </div>
             <details id="pairing">
@@ -177,7 +192,9 @@
               <ul id="pair-list" aria-label="Pares e páginas sem correspondência"></ul>
             </details>
             <p id="comparison-message" role="status" hidden></p>
-            <canvas id="otherCanvas"></canvas>
+            <div id="other-scroll">
+              <div id="other-paper"><canvas id="otherCanvas"></canvas></div>
+            </div>
           </section>
           <aside>
             <h2>Apontamentos</h2>

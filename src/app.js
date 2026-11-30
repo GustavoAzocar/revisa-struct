@@ -17,6 +17,7 @@ import { queryTerm, searchDocument } from "./text-search.js";
 import { outlineList, outlinePage, pageLabel } from "./document-navigation.js";
 import { createRenderSlot, rasterScale, releaseCanvas } from "./render-jobs.js";
 import { createPagePairs } from "./page-pairs.js";
+import { linkedViewportPose, linkedViewportScale } from "./linked-viewports.js";
 import { filterFindings, findingAuthors, findingLocation, primaryFindingLocation } from "./finding-list.js";
 import { connectReferencePanel } from "./reference-panel.js";
 import {
@@ -172,12 +173,8 @@ const viewportCursor = connectViewport({
   },
   zoom(scale, anchor) {
     if (displayedPage !== pageNo) return;
-    const option = $("custom-zoom");
-    scale = clampZoom(scale);
-    option.value = String(scale);
-    option.textContent = Math.round(scale * 100) + "%";
-    option.hidden = false;
-    $("zoom").value = option.value;
+    incomingView.base = null;
+    scale = setCustomZoom("zoom", "custom-zoom", scale);
     pendingZoom = { page: pageNo, scale, anchor };
     if (!zoomFrame) zoomFrame = requestAnimationFrame(() => {
       zoomFrame = 0;
@@ -471,6 +468,7 @@ async function show(n) {
   const number = pageNo;
   references.refreshPage();
   if (pendingZoom?.page !== number) pendingZoom = null;
+  if (incomingView.base?.page !== number) incomingView.base = null;
   thumbnails.setPage(number);
   if (findingFocus?.page !== number) findingFocus = null;
   refreshFindingMarks();
@@ -533,9 +531,7 @@ async function show(n) {
     displayedPage = number;
     appliedZoom = zoom;
     if (requestedZoom && requestedZoom === pendingZoom) {
-      viewerScroll.scrollTo(anchoredScroll(requestedZoom.anchor, paper.getBoundingClientRect(), {
-        left: viewerScroll.scrollLeft, top: viewerScroll.scrollTop,
-      }));
+      scrollView("base", requestedZoom.anchor);
       pendingZoom = null;
     }
     applyFindingFocus();
@@ -543,6 +539,7 @@ async function show(n) {
     updateTextAction();
     renderedText = { page: number, divs: textLayer.textDivs };
     paintSearch();
+    finishLinkedView("base", "base");
   } catch (error) {
     if (job.active) message("Falha ao exibir página: " + error.message);
   } finally {
@@ -629,7 +626,9 @@ $("prev").onclick = () => show(pageNo - 1);
 $("next").onclick = () => show(pageNo + 1);
 $("page").onchange = (e) => show(e.target.value);
 $("zoom").onchange = () => {
-  pendingZoom = null;
+  incomingView.base = null;
+  const anchor = linkEnabled() ? viewportCenterAnchor("base") : null;
+  pendingZoom = anchor ? { page: pageNo, anchor } : null;
   show(pageNo);
 };
 let resizeTimer, lastScrollWidth, lastScrollHeight;
@@ -640,6 +639,10 @@ new ResizeObserver(() => {
   lastScrollWidth = clientWidth;
   lastScrollHeight = clientHeight;
   const mode = $("zoom").value;
+  if (linkEnabled()) {
+    if (widthChanged || heightChanged) scheduleLinkedResize();
+    return;
+  }
   if (!doc || !((mode === "fit" && widthChanged) ||
       (mode === "whole" && (widthChanged || heightChanged)))) return;
   clearTimeout(resizeTimer);
@@ -1262,6 +1265,159 @@ window.addEventListener("beforeunload", (e) => {
   }
 });
 let comparison, pairs, comparisonLabels, requestedComparisonPage;
+let comparisonView, comparisonReady = false, comparisonAnchor, comparisonZoomFrame;
+let linkedPose, linkedResizeTimer;
+const otherScroll = $("other-scroll");
+const incomingView = { base: null, compared: null };
+const linkedScroll = { base: null, compared: null };
+
+function setCustomZoom(selectId, optionId, scale) {
+  scale = clampZoom(scale);
+  const option = $(optionId);
+  option.value = String(scale);
+  option.textContent = Math.round(scale * 100) + "%";
+  option.hidden = false;
+  $(selectId).value = option.value;
+  return scale;
+}
+
+function linkEnabled() {
+  return Boolean(comparison && comparisonPaired() && $("comparison-link").checked &&
+    pairs.get(pageNo) !== null && pairs.get(pageNo) === requestedComparisonPage);
+}
+
+function pane(side) {
+  return side === "base"
+    ? { area: viewerScroll, paper: $("paper"), page: displayedPage, scale: appliedZoom, ready }
+    : { area: otherScroll, paper: $("other-paper"), page: comparisonView?.page,
+        scale: comparisonView?.scale, ready: comparisonReady };
+}
+
+function viewportCenter(view) {
+  const bounds = view.area.getBoundingClientRect();
+  return { left: bounds.left, top: bounds.top, width: view.area.clientWidth, height: view.area.clientHeight };
+}
+
+function viewportCenterAnchor(side) {
+  const view = pane(side);
+  if (!view.ready) return null;
+  const area = viewportCenter(view);
+  return {
+    ...linkedViewportPose(area, view.paper.getBoundingClientRect()),
+    clientX: area.left + area.width / 2,
+    clientY: area.top + area.height / 2,
+  };
+}
+
+function scrollView(side, anchor) {
+  const { area, paper } = pane(side);
+  const original = { left: area.scrollLeft, top: area.scrollTop };
+  area.scrollTo(anchoredScroll(anchor, paper.getBoundingClientRect(), original));
+  if (area.scrollLeft !== original.left || area.scrollTop !== original.top)
+    linkedScroll[side] = { left: area.scrollLeft, top: area.scrollTop };
+}
+
+function centerView(side, pose) {
+  const area = viewportCenter(pane(side));
+  scrollView(side, {
+    ...pose,
+    clientX: area.left + area.width / 2,
+    clientY: area.top + area.height / 2,
+  });
+}
+
+function applyLinkedPose(side, pose) {
+  const view = pane(side);
+  if (!view.ready) {
+    if (incomingView[side]) incomingView[side].pose = pose;
+    return;
+  }
+  const pageWidth = view.paper.getBoundingClientRect().width / view.scale;
+  const scale = linkedViewportScale(pose, view.area.clientWidth, pageWidth);
+  if (Math.abs(scale - view.scale) * pageWidth <= 1) {
+    centerView(side, pose);
+    return;
+  }
+  incomingView[side] = { page: view.page, pose };
+  if (side === "base") {
+    pendingZoom = null;
+    setCustomZoom("zoom", "custom-zoom", scale);
+    show(pageNo);
+  } else {
+    comparisonAnchor = null;
+    setCustomZoom("other-zoom", "other-custom-zoom", scale);
+    drawComparison(requestedComparisonPage, { force: true });
+  }
+}
+
+function syncViewportFrom(side) {
+  if (!linkEnabled()) return;
+  const view = pane(side);
+  if (!view.ready) return;
+  linkedPose = linkedViewportPose(viewportCenter(view), view.paper.getBoundingClientRect());
+  applyLinkedPose(side === "base" ? "compared" : "base", linkedPose);
+}
+
+function finishLinkedView(side, source) {
+  const incoming = incomingView[side];
+  incomingView[side] = null;
+  if (!linkEnabled()) return;
+  if (incoming && incoming.page === pane(side).page) applyLinkedPose(side, incoming.pose);
+  else syncViewportFrom(source);
+}
+
+function scheduleLinkedResize() {
+  clearTimeout(linkedResizeTimer);
+  linkedResizeTimer = setTimeout(() => {
+    if (!linkEnabled() || !linkedPose) return;
+    applyLinkedPose("base", linkedPose);
+    applyLinkedPose("compared", linkedPose);
+  }, 120);
+}
+
+for (const side of ["base", "compared"]) {
+  const area = pane(side).area;
+  area.addEventListener("scroll", () => {
+    const ignored = linkedScroll[side];
+    linkedScroll[side] = null;
+    if (!ignored || ignored.left !== area.scrollLeft || ignored.top !== area.scrollTop)
+      syncViewportFrom(side);
+  }, { passive: true });
+}
+
+connectViewport({
+  area: otherScroll,
+  paper: $("other-paper"),
+  tool: () => "Mão",
+  canPanTouch: () => true,
+  hasDocument: () => Boolean(comparison && comparisonView && !busy),
+  currentZoom: () => comparisonAnchor?.scale ?? comparisonView?.scale ?? 1,
+  cancelDrawing() {},
+  zoom(scale, anchor) {
+    if (comparisonView?.page !== requestedComparisonPage) return;
+    incomingView.compared = null;
+    scale = setCustomZoom("other-zoom", "other-custom-zoom", scale);
+    comparisonAnchor = { page: requestedComparisonPage, scale, anchor };
+    if (!comparisonZoomFrame) comparisonZoomFrame = requestAnimationFrame(() => {
+      comparisonZoomFrame = 0;
+      if (comparisonAnchor?.page === requestedComparisonPage)
+        drawComparison(requestedComparisonPage, { force: true, viewSource: "compared" });
+    });
+  },
+});
+
+let previousComparisonWidth, previousComparisonHeight;
+new ResizeObserver(() => {
+  const { clientWidth, clientHeight } = otherScroll;
+  const widthChanged = clientWidth !== previousComparisonWidth;
+  const heightChanged = clientHeight !== previousComparisonHeight;
+  previousComparisonWidth = clientWidth;
+  previousComparisonHeight = clientHeight;
+  if (!comparisonReady || !(widthChanged || heightChanged)) return;
+  if (linkEnabled()) scheduleLinkedResize();
+  else if (($("other-zoom").value === "fit" && widthChanged) || $("other-zoom").value === "whole")
+    drawComparison(requestedComparisonPage, { force: true });
+}).observe(otherScroll);
 
 function pageDescription(page, labels) {
   const label = pageLabel(labels, page);
@@ -1278,6 +1434,8 @@ function updateComparisonControls() {
   $("pair-other").value = pairs.get(pageNo) ?? "";
   $("pair-clear").disabled = pairs.get(pageNo) === null;
   $("otherPage").disabled = comparisonPaired();
+  $("comparison-link").disabled = !comparisonPaired();
+  $("other-zoom").disabled = requestedComparisonPage === null;
   const label = requestedComparisonPage && pageLabel(comparisonLabels, requestedComparisonPage);
   $("other-page-label").textContent = label ? "Rótulo " + label : "";
   $("other-page-label").hidden = !label;
@@ -1298,8 +1456,7 @@ function refreshPairs() {
     button.onclick = () => {
       if (base !== null) show(base);
       else {
-        $("comparison-mode").value = "independent";
-        updateComparisonControls();
+        setComparisonMode("independent");
       }
       drawComparison(compared);
     };
@@ -1321,16 +1478,19 @@ function setComparisonPair(compared) {
   syncComparisonPage();
 }
 
-async function drawComparison(n) {
+async function drawComparison(n, { force = false, viewSource = "base" } = {}) {
   const source = comparison;
-  if (!source || n === requestedComparisonPage) return;
+  if (!source || (!force && n === requestedComparisonPage)) return;
   const job = comparisonRender.start();
+  comparisonReady = false;
+  if (incomingView.compared?.page !== n) incomingView.compared = null;
+  if (comparisonAnchor?.page !== n) comparisonAnchor = null;
   requestedComparisonPage = n;
   $("otherPage").value = n ?? "";
   const status = $("comparison-message");
   status.textContent = n === null ? "Página sem correspondência." : "";
   status.hidden = n !== null;
-  $("otherCanvas").hidden = n === null;
+  otherScroll.hidden = n === null;
   updateComparisonControls();
   if (n === null) {
     releaseCanvas($("otherCanvas"));
@@ -1341,9 +1501,14 @@ async function drawComparison(n) {
     const page = await source.getPage(n);
     if (!job.active) return;
     const base = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({
-      scale: 1500 / Math.max(base.width, base.height),
+    const scale = viewScale($("other-zoom").value, base, {
+      width: otherScroll.clientWidth,
+      height: otherScroll.clientHeight,
     });
+    const anchor = comparisonAnchor;
+    const css = page.getViewport({ scale });
+    const px = rasterScale(css.width, css.height, devicePixelRatio || 1);
+    const viewport = page.getViewport({ scale: scale * px });
     canvas = document.createElement("canvas");
     canvas.width = Math.ceil(viewport.width);
     canvas.height = Math.ceil(viewport.height);
@@ -1353,6 +1518,18 @@ async function drawComparison(n) {
     canvas.id = "otherCanvas";
     old.replaceWith(canvas);
     releaseCanvas(old);
+    const paper = $("other-paper");
+    for (const element of [paper, canvas]) {
+      element.style.width = css.width + "px";
+      element.style.height = css.height + "px";
+    }
+    comparisonView = { page: n, scale };
+    comparisonReady = true;
+    if (anchor && anchor === comparisonAnchor) {
+      scrollView("compared", anchor.anchor);
+      comparisonAnchor = null;
+    }
+    finishLinkedView("compared", viewSource);
   } catch (error) {
     if (job.active) {
       requestedComparisonPage = undefined;
@@ -1366,6 +1543,11 @@ async function closeComparison() {
   const old = comparison;
   comparison = pairs = comparisonLabels = null;
   requestedComparisonPage = undefined;
+  comparisonReady = false;
+  comparisonView = comparisonAnchor = linkedPose = null;
+  incomingView.base = incomingView.compared = null;
+  linkedScroll.base = linkedScroll.compared = null;
+  $("comparison-link").checked = false;
   $("pair-list").replaceChildren();
   comparisonRender.cancel();
   releaseCanvas($("otherCanvas"));
@@ -1390,6 +1572,8 @@ async function compare(input) {
   $("pair-base-name").textContent = review.name;
   $("pair-other").max = $("otherPage").max = next.numPages;
   $("comparison-mode").value = "independent";
+  $("other-zoom").value = "fit";
+  otherScroll.scrollTo(0, 0);
   $("pairing").open = false;
   $("comparison").hidden = false;
   document.querySelector(".split").classList.add("comparing");
@@ -1420,9 +1604,26 @@ $("otherPage").onchange = () => {
   $("otherPage").value = page;
   drawComparison(page);
 };
-$("comparison-mode").onchange = () => {
+function setComparisonMode(mode) {
+  $("comparison-mode").value = mode;
+  if (!comparisonPaired()) {
+    $("comparison-link").checked = false;
+    incomingView.base = incomingView.compared = linkedPose = null;
+  }
   syncComparisonPage();
   if (!comparisonPaired() && requestedComparisonPage === null) drawComparison(1);
+}
+$("comparison-mode").onchange = (event) => setComparisonMode(event.target.value);
+$("comparison-link").onchange = () => {
+  if (linkEnabled()) syncViewportFrom("base");
+  else incomingView.base = incomingView.compared = linkedPose = null;
+};
+$("other-zoom").onchange = () => {
+  if (!requestedComparisonPage) return;
+  incomingView.compared = null;
+  const anchor = viewportCenterAnchor("compared");
+  comparisonAnchor = anchor ? { page: requestedComparisonPage, anchor } : null;
+  drawComparison(requestedComparisonPage, { force: true, viewSource: "compared" });
 };
 $("pair-save").onclick = () => {
   const field = $("pair-other");

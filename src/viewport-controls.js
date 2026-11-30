@@ -1,9 +1,10 @@
 const padding = 36;
 export const clampZoom = (zoom) => Math.max(.05, Math.min(6, zoom));
 
+export const fitWidth = (width) => Math.max(100, width - padding);
+
 export function viewScale(option, page, screen) {
-  const fitWidth = Math.max(100, screen.width - padding) / page.width;
-  if (option === "fit") return fitWidth;
+  if (option === "fit") return fitWidth(screen.width) / page.width;
   if (option !== "whole") return Number(option);
   return Math.min(
     Math.max(1, screen.width - padding) / page.width,

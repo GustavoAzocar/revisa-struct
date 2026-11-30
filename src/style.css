@@ -401,7 +401,10 @@ body.busy main {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(180px, 230px);
 }
 #comparison {
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   padding: 12px;
   border-left: 1px solid #aaa;
   background: #eeeae2;
@@ -455,9 +458,28 @@ body.busy main {
 #otherPage {
   width: 65px;
 }
-#otherCanvas {
-  max-width: 100%;
-  height: auto;
+#other-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  padding: 18px;
+  background: #ddd9d1;
+  touch-action: none;
+}
+.comparing #scroll {
+  overflow-anchor: none;
+}
+#other-paper {
+  position: relative;
+  margin: auto;
+  background: white;
+}
+#other-scroll.pan-enabled #other-paper {
+  cursor: grab;
+}
+#other-scroll.pan-active #other-paper {
+  cursor: grabbing;
 }
 .textLayer {
   position: absolute;
