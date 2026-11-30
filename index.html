@@ -146,6 +146,7 @@
               <div id="paper">
                 <canvas id="pageCanvas"></canvas><canvas id="marks"></canvas>
                 <div id="find-overlay" aria-hidden="true"></div>
+                <div id="reference-layer" aria-hidden="true"><div id="reference-region" hidden></div></div>
               </div>
             </div>
           </div>
@@ -210,6 +211,30 @@
               </div>
               <button type="button" id="delete">Excluir apontamento</button>
             </form>
+            <section id="finding-references" aria-labelledby="references-title" hidden>
+              <h3 id="references-title">Referências no PDF</h3>
+              <div class="finding-mark-actions">
+                <button type="button" id="reference-home">Ir ao local principal</button>
+                <button type="button" id="new-reference">Adicionar referência</button>
+              </div>
+              <ul id="reference-list" hidden></ul>
+              <form id="reference-draft" hidden>
+                <label>
+                  Página (posição no PDF)
+                  <input type="number" id="reference-page" min="1" step="1" required />
+                </label>
+                <label>Descrição da referência <textarea id="reference-description" rows="2"></textarea></label>
+                <p id="reference-region-status" role="status">Região opcional.</p>
+                <div class="finding-mark-actions">
+                  <button type="button" id="pick-reference-region" aria-pressed="false">Selecionar região na folha</button>
+                  <button type="button" id="clear-reference-region" hidden>Limpar região</button>
+                </div>
+                <div class="finding-mark-actions">
+                  <button type="submit" class="primary" id="add-reference">Salvar referência</button>
+                  <button type="button" id="cancel-reference">Cancelar</button>
+                </div>
+              </form>
+            </section>
             <section id="mark-group" aria-label="Grupo de marcas" hidden>
               <h3 id="group-summary"></h3>
               <form id="selected-style" aria-labelledby="selected-style-title" hidden>
@@ -304,7 +329,7 @@
     </dialog>
     <dialog id="group-conflict" aria-labelledby="group-conflict-title">
       <h2 id="group-conflict-title"></h2>
-      <p>Os autores, comentários e respostas serão reunidos no destino. Se as duas situações já tiverem sido atualizadas, a do destino será mantida e a anterior aparecerá no comentário.</p>
+      <p>Os autores, comentários, respostas e referências serão reunidos no destino. Se as duas situações já tiverem sido atualizadas, a do destino será mantida e a anterior aparecerá no comentário.</p>
       <div id="group-conflict-content"></div>
       <form method="dialog" class="finding-mark-actions">
         <button value="cancel" autofocus>Cancelar</button>

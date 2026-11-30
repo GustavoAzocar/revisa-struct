@@ -22,6 +22,10 @@ Em **Chamada**, escreva o texto da caixa e clique no alvo ou arraste do alvo at�
 
 O kit `.revisakit` é JSON UTF-8 com `format: "revisastruct-kit"`, `version: 1` e a lista `items`. Modelos guardam geometria relativa ao primeiro ponto, em unidades do menor lado da página visível, e os textos escolhidos. A biblioteca ocupa até 1 MiB e é armazenada independentemente dos arquivos `.revisa`.
 
+## Referências no PDF
+
+Selecione um apontamento e use **Adicionar referência** para indicar outra página ou detalhe, com uma descrição e, se necessário, uma região delimitada na folha. Use a posição física da página no PDF, mesmo quando a folha tem um rótulo. Clique em uma referência para visitar o local e em **Ir ao local principal** para voltar. Remover uma referência não altera as marcas nem cria outra pendência. As referências também aparecem em texto no relatório.
+
 ## Formato .revisa
 
 O arquivo começa com 8 bytes ASCII que identificam a versão. Os 4 bytes seguintes guardam o comprimento do JSON em bytes, como inteiro sem sinal em ordem big-endian. Depois vêm o JSON em UTF-8 e os bytes originais do PDF até o fim do arquivo.
@@ -52,7 +56,9 @@ O formato `REVISA02` guarda os apontamentos e a geometria separadamente.
 
 Arquivos `REVISA01` da 0.1.0 são convertidos em memória ao abrir. Cada item passa a ser um apontamento e uma marca vinculada, com o mesmo número, página e conteúdo. Ao salvar, o aplicativo grava em `REVISA02`. Para continuar usando a 0.1.0 com a mesma revisão, mantenha uma cópia do arquivo `REVISA01`.
 
-Quando a revisão contém um destaque criado pela seleção de texto, o arquivo usa `REVISA03`. A marca do tipo `Destaque` inclui `textAnchor.quote` com a citação e `textAnchor.rects` com os recortes `[esquerda, topo, direita, base]` em frações da página exibida. A versão lê normalmente os arquivos `REVISA01` e `REVISA02`. Uma revisão sem destaque de texto continua sendo gravada em `REVISA02`.
+Nas revisões sem referências internas, o arquivo usa `REVISA03` quando contém um destaque criado pela seleção de texto. A marca do tipo `Destaque` inclui `textAnchor.quote` com a citação e `textAnchor.rects` com os recortes `[esquerda, topo, direita, base]` em frações da página exibida. Sem destaque de texto, o arquivo usa `REVISA02`.
+
+Revisões com referências internas usam `REVISA04`. Cada apontamento pode incluir `references` com entradas que guardam `page`, `description` e, opcionalmente, `region` em frações da página exibida, na ordem `[esquerda, topo, direita, base]`. As revisões `REVISA01`, `REVISA02` e `REVISA03` continuam abrindo normalmente. Para usar um arquivo com referências, abra-o em uma versão que suporte `REVISA04`.
 
 Para comentar texto, selecione o trecho no modo **Ler** e clique em **Comentar seleção de texto**. Em páginas digitalizadas, a ferramenta **Destaque** continua disponível para marcar uma região.
 

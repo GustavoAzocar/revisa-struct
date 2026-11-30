@@ -19,6 +19,9 @@ export function linkMark(review, markId, targetId) {
   if (!source) return { state: { marks, findings: review.findings }, target, source: null, conflicts: [] };
 
   const merged = { ...target };
+  if (source.references?.length) {
+    merged.references = [...(target.references ?? []), ...source.references];
+  }
   const conflicts = [];
   for (const [key, label] of fields) {
     if (!source[key].trim() || source[key] === target[key]) continue;
