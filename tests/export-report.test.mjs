@@ -134,11 +134,12 @@ test("relatório conserva texto pesquisável, comentário paginado e recorte nas
   const images = crops.flatMap(({ fnArray, argsArray }) =>
     argsArray.filter((_, i) => fnArray[i] === OPS.paintImageXObject),
   );
-  assert.equal(images.length, 4, "dois recortes do grupo, um recorte parcial e uma linha rasterizada");
-  assert.ok(images.slice(0, 2).every(([, width]) => width < 420),
-    "marcas distantes no grupo ficam em recortes individuais");
-  assert.ok(images[2][1] < 1500, "a marca individual que abrange a folha recebe recorte parcial");
-  assert.match(contents(reportPages), /Recorte parcial da marca na página 1/u);
+  assert.equal(images.length, 6, "dois recortes do grupo, visão geral, dois detalhes e uma linha rasterizada");
+  const [first, second, overview, start, end] = images;
+  assert.ok([first, second, start, end].every(([, width]) => width < overview[1]),
+    "marcas distantes e extremos da marca extensa ficam em recortes de menor área");
+  assert.match(contents(reportPages), /Visão geral da página 1 · 1\/3/u);
+  assert.match(contents(reportPages), /Recorte da página 1 · 2\/3.*Recorte da página 1 · 3\/3/u);
   assert.doesNotMatch(contents(reportPages), /Marca gráfica fora da fonte/);
   for (const { page, items } of reportPages) {
     for (const { transform: [, , , , x, y], width, height } of items) {

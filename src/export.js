@@ -2,6 +2,8 @@ import { paint, ref } from "./review.js";
 import { reportWriter } from "./report-layout.js";
 import { describeReference } from "./finding-references.js";
 import { describeAttribution } from "./authorship.js";
+import { reportDetails } from "./report-details.js";
+import { releaseCanvas } from "./render-jobs.js";
 
 function canvas(width, height) {
   const c = document.createElement("canvas");
@@ -30,42 +32,6 @@ function groupMarks(marks, key) {
   return groups;
 }
 
-function detailBounds(preview, marks) {
-  let minX = preview.width, minY = preview.height, maxX = 0, maxY = 0;
-  for (const mark of marks) {
-    for (const [x, y] of mark.points) {
-      minX = Math.min(minX, x * preview.width);
-      minY = Math.min(minY, y * preview.height);
-      maxX = Math.max(maxX, x * preview.width);
-      maxY = Math.max(maxY, y * preview.height);
-    }
-  }
-  return {
-    left: Math.max(0, Math.floor(minX - 80)),
-    top: Math.max(0, Math.floor(minY - 55)),
-    right: Math.min(preview.width, Math.ceil(maxX + 100)),
-    bottom: Math.min(preview.height, Math.ceil(maxY + 55)),
-  };
-}
-
-function coversSheet(preview, { left, top, right, bottom }) {
-  return left === 0 && top === 0 && right === preview.width && bottom === preview.height;
-}
-
-// A mark drawn across the entire sheet still has a detail around its first point.
-function partialBounds(preview, mark) {
-  const [x, y] = mark.points[0];
-  const { width, height } = preview;
-  if (width >= height) {
-    const span = Math.floor(width * 0.8);
-    const left = Math.min(width - span, Math.max(0, Math.round(x * width - span / 2)));
-    return { left, top: 0, right: left + span, bottom: height };
-  }
-  const span = Math.floor(height * 0.8);
-  const top = Math.min(height - span, Math.max(0, Math.round(y * height - span / 2)));
-  return { left: 0, top, right: width, bottom: top + span };
-}
-
 async function appendReport(out, source, review) {
   const writer = await reportWriter(out, canvas, png);
   const { paragraph } = writer;
@@ -76,41 +42,30 @@ async function appendReport(out, source, review) {
     return;
   }
 
-  let preview;
-  let lastPage = 0;
+  const measurement = canvas(1, 1).getContext("2d");
   async function crop(pageNumber, marks) {
-    if (lastPage !== pageNumber) {
-      const page = await source.getPage(pageNumber),
-        base = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({
-        scale: 1500 / Math.max(base.width, base.height),
-      });
-      preview = canvas(viewport.width, viewport.height);
-      await page.render({
-        canvasContext: preview.getContext("2d"),
-        viewport,
-      }).promise;
-      lastPage = pageNumber;
-    }
-
-    const bounds = detailBounds(preview, marks);
-    const sections = coversSheet(preview, bounds) && marks.length > 1
-      ? marks.map((mark) => [mark])
-      : [marks];
-    for (const section of sections) {
-      writer.reserve(145);
-      let detail = sections.length === 1 ? bounds : detailBounds(preview, section);
-      if (coversSheet(preview, detail)) {
-        detail = partialBounds(preview, section[0]);
-        await paragraph("Recorte parcial da marca na página " + pageNumber + ".");
+    const page = await source.getPage(pageNumber);
+    const base = page.getViewport({ scale: 1 });
+    const details = reportDetails(measurement, base, marks);
+    for (const [i, { bounds, marks: subjects, kind }] of details.entries()) {
+      const { left, top, right, bottom } = bounds;
+      const width = right - left, height = bottom - top;
+      const scale = Math.min(3, 1600 / Math.max(width, height));
+      const sheet = canvas(width * scale, height * scale);
+      const context = sheet.getContext("2d");
+      try {
+        const viewport = page.getViewport({ scale });
+        await page.render({
+          canvasContext: context, viewport, transform: [1, 0, 0, 1, -left * scale, -top * scale],
+        }).promise;
+        context.setTransform(scale, 0, 0, scale, -left * scale, -top * scale);
+        for (const mark of subjects) paint(context, mark, base.width, base.height);
+        const caption = (kind === "overview" ? "Visão geral" : "Recorte") +
+          " da página " + pageNumber + (details.length > 1 ? " · " + (i + 1) + "/" + details.length : "");
+        await writer.image(sheet, caption);
+      } finally {
+        releaseCanvas(sheet);
       }
-      const { left, top, right, bottom } = detail;
-      const sheet = canvas(right - left, bottom - top);
-      const ctx = sheet.getContext("2d");
-      ctx.translate(-left, -top);
-      ctx.drawImage(preview, 0, 0);
-      for (const mark of section) paint(ctx, mark, preview.width, preview.height);
-      await writer.image(sheet);
     }
   }
 
@@ -121,11 +76,9 @@ async function appendReport(out, source, review) {
     const heading = [ref(finding.id), "Página " + finding.page];
     if (marks.length === 1) heading.push(marks[0].kind);
     await paragraph([...heading, finding.status].join("  ·  "), true);
+    if (!marks.length) await paragraph("Sem marca gráfica neste apontamento.");
     const byPage = groupMarks(marks, "page");
     for (const [page, pageMarks] of byPage) {
-      writer.reserve(170);
-      if (byPage.size > 1 || page !== finding.page)
-        await paragraph("Recorte da página " + page);
       await crop(page, pageMarks);
       for (const mark of pageMarks) {
         if (mark.textAnchor) await paragraph("Trecho citado · " + mark.textAnchor.quote);

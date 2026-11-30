@@ -404,6 +404,32 @@ function markLayout(ctx, mark, width, height) {
   return { points, unit, textUnit, label };
 }
 
+export function paintedMarkBounds(ctx, mark, width, height) {
+  ctx.save();
+  const { points, unit, label } = markLayout(ctx, mark, width, height);
+  ctx.restore();
+  const style = mark.style ?? defaultStyle(mark.kind);
+  const geometry = mark.textAnchor
+    ? mark.textAnchor.rects.flatMap(([x, y, right, bottom]) =>
+        [[x * width, y * height], [right * width, bottom * height]])
+    : points;
+  let left = width, top = height, right = 0, bottom = 0;
+  for (const [x, y] of geometry) {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  }
+  const arrow = mark.kind === "Seta" || mark.kind === "Chamada";
+  const padding = unit * (style.width / 2 + (arrow ? 12 : mark.kind === "Nuvem" ? 6 : 0));
+  return {
+    left: Math.min(left - padding, label?.x ?? left),
+    top: Math.min(top - padding, label?.y ?? top),
+    right: Math.max(right + padding, label ? label.x + label.width : right),
+    bottom: Math.max(bottom + padding, label ? label.y + label.height : bottom),
+  };
+}
+
 export function paint(ctx, mark, width, height) {
   const style = mark.style ?? defaultStyle(mark.kind);
   ctx.save();
