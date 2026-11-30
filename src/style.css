@@ -138,6 +138,11 @@ h2 {
 .toolbar label {
   font-size: 13px;
 }
+.style-scope {
+  color: #524b42;
+  font-size: 13px;
+  font-weight: 650;
+}
 .toolbar input {
   width: 64px;
 }
@@ -448,6 +453,34 @@ body.busy main {
 #mark-group {
   border-top: 1px solid #d9d2c7;
   margin-top: 15px;
+}
+#selected-style {
+  margin: 12px 0;
+  padding: 10px;
+  border: 1px solid #d9d2c7;
+  border-radius: 8px;
+}
+#selected-style h4 {
+  margin: 0;
+  font-size: 14px;
+}
+#selected-style-kind {
+  margin: 4px 0 8px;
+  color: #524b42;
+  font-size: 12px;
+}
+.selected-style-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+}
+.selected-style-fields label {
+  margin: 0;
+}
+.selected-style-fields input {
+  min-width: 0;
+  width: 100%;
 }
 #group-target {
   min-width: 0;

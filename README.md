@@ -14,7 +14,8 @@ Em **Chamada**, escreva o texto da caixa e clique no alvo ou arraste do alvo at�
 
 ## Biblioteca de ferramentas
 
-- Escolha uma ferramenta de desenho e ajuste sua aparência. Em **Biblioteca**, use **Guardar estilo da ferramenta**. Para reutilizar a aparência de uma marca de um apontamento, selecione a marca no painel e use **Guardar estilo na biblioteca**.
+- Os controles de **Próxima marca** afetam o próximo desenho feito com a ferramenta. Para alterar uma marca já criada, selecione-a na folha ou no painel, ajuste **Aparência da marca selecionada** e use **Aplicar à marca**. A edição não altera a próxima marca. Os ajustes ficam no arquivo de revisão e aparecem no PDF exportado.
+- Em **Biblioteca**, use **Guardar estilo da ferramenta** para reutilizar a aparência da próxima marca. Para reutilizar a aparência já aplicada a uma marca, use **Guardar estilo na biblioteca** no painel da marca selecionada.
 - Para guardar uma composição, desenhe a primeira marca em **Novo apontamento** e use **Adicionar a R-…** para os próximos traços. Para criar uma chamada, arraste da ponta da seta até a posição da caixa. Em **Biblioteca**, escolha **Guardar modelo do apontamento**. As marcas da página atual formam o modelo. Opcionalmente, digite um comentário padrão e inclua os textos das chamadas.
 - Para reaplicar um estilo, abra a biblioteca e selecione o item. Para usar um modelo, selecione-o e clique na folha para posicionar o primeiro ponto da composição. Cada aplicação cria um apontamento novo. Autor, respostas e situação começam como em uma revisão nova.
 - A biblioteca é local ao perfil. Use **Exportar kit** e **Importar kit** para transferir a lista ordenada entre instalações. A importação apresenta os itens antes de salvar. Para nomes em conflito, é possível manter, substituir ou importar com outro nome.

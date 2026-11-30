@@ -78,7 +78,8 @@
             </select></label
           >
         </div>
-        <div class="toolbar drawing-options" id="drawing-options" hidden>
+        <div class="toolbar drawing-options" id="drawing-options" role="group" aria-labelledby="next-mark-style-title" hidden>
+          <span class="style-scope" id="next-mark-style-title">Próxima marca</span>
           <label>
             Destino
             <select id="mark-target">
@@ -206,19 +207,30 @@
                   Marca nesta página
                   <select id="finding-mark"></select>
                 </label>
-                <div class="finding-mark-actions">
-                  <button type="button" id="save-mark-style">
-                    Guardar estilo na biblioteca
-                  </button>
-                  <button type="button" id="apply-mark-style">
-                    Aplicar aparência atual
-                  </button>
-                </div>
               </div>
               <button type="button" id="delete">Excluir apontamento</button>
             </form>
             <section id="mark-group" aria-label="Grupo de marcas" hidden>
               <h3 id="group-summary"></h3>
+              <form id="selected-style" aria-labelledby="selected-style-title" hidden>
+                <h4 id="selected-style-title">Aparência da marca selecionada</h4>
+                <p id="selected-style-kind"></p>
+                <div class="selected-style-fields">
+                  <label>Cor <input id="selected-mark-color" type="color" value="#c53418" /></label>
+                  <label id="selected-mark-width-label">
+                    Espessura
+                    <input id="selected-mark-width" type="number" min="0.5" max="12" step="any" required />
+                  </label>
+                  <label>
+                    Opacidade (%)
+                    <input id="selected-mark-opacity" type="number" min="5" max="100" step="any" required />
+                  </label>
+                </div>
+                <div class="finding-mark-actions">
+                  <button type="submit" id="apply-mark-style">Aplicar à marca</button>
+                  <button type="button" id="save-mark-style">Guardar estilo na biblioteca</button>
+                </div>
+              </form>
               <div id="selected-callout" hidden>
                 <label>
                   Texto da caixa da chamada
