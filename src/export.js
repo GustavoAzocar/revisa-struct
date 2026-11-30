@@ -1,4 +1,5 @@
 import { paint, ref } from "./review.js";
+import { reportWriter } from "./report-layout.js";
 
 function canvas(width, height) {
   const c = document.createElement("canvas");
@@ -27,55 +28,54 @@ function groupMarks(marks, key) {
   return groups;
 }
 
-async function appendReport(out, source, review) {
-  if (!review.findings.length) return;
-  // Embedded image pages retain arbitrary Unicode comments and their original line breaks.
-  let sheet, ctx, y, preview;
-  let lastPage = 0;
-  function newPage() {
-    sheet = canvas(1000, 1414);
-    ctx = sheet.getContext("2d");
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, 1000, 1414);
-    ctx.fillStyle = "#a43119";
-    ctx.font = "bold 32px sans-serif";
-    ctx.fillText("RevisaStruct · Apontamentos", 64, 78);
-    ctx.fillStyle = "#27241f";
-    ctx.font = "22px sans-serif";
-    y = 132;
-  }
-  async function flush() {
-    const img = await out.embedPng(await png(sheet));
-    out
-      .addPage([595, 842])
-      .drawImage(img, { x: 0, y: 0, width: 595, height: 842 });
-    newPage();
-  }
-  async function line(s) {
-    if (y > 1340) await flush();
-    ctx.fillText(s, 64, y);
-    y += 32;
-  }
-  async function paragraph(s) {
-    for (const segment of s.split(/\r?\n/)) {
-      let row = "";
-      for (const word of segment.split(/\s+/)) {
-        if (row && ctx.measureText(row + " " + word).width > 870) {
-          await line(row);
-          row = "";
-        }
-        for (const ch of word) {
-          if (ctx.measureText(row + ch).width > 870) {
-            await line(row);
-            row = "";
-          }
-          row += ch;
-        }
-        row += " ";
-      }
-      await line(row.trimEnd());
+function detailBounds(preview, marks) {
+  let minX = preview.width, minY = preview.height, maxX = 0, maxY = 0;
+  for (const mark of marks) {
+    for (const [x, y] of mark.points) {
+      minX = Math.min(minX, x * preview.width);
+      minY = Math.min(minY, y * preview.height);
+      maxX = Math.max(maxX, x * preview.width);
+      maxY = Math.max(maxY, y * preview.height);
     }
   }
+  return {
+    left: Math.max(0, Math.floor(minX - 80)),
+    top: Math.max(0, Math.floor(minY - 55)),
+    right: Math.min(preview.width, Math.ceil(maxX + 100)),
+    bottom: Math.min(preview.height, Math.ceil(maxY + 55)),
+  };
+}
+
+function coversSheet(preview, { left, top, right, bottom }) {
+  return left === 0 && top === 0 && right === preview.width && bottom === preview.height;
+}
+
+// A mark drawn across the entire sheet still has a detail around its first point.
+function partialBounds(preview, mark) {
+  const [x, y] = mark.points[0];
+  const { width, height } = preview;
+  if (width >= height) {
+    const span = Math.floor(width * 0.8);
+    const left = Math.min(width - span, Math.max(0, Math.round(x * width - span / 2)));
+    return { left, top: 0, right: left + span, bottom: height };
+  }
+  const span = Math.floor(height * 0.8);
+  const top = Math.min(height - span, Math.max(0, Math.round(y * height - span / 2)));
+  return { left: 0, top, right: width, bottom: top + span };
+}
+
+async function appendReport(out, source, review) {
+  const writer = await reportWriter(out, canvas, png);
+  const { paragraph } = writer;
+  await paragraph("Documento: " + review.name);
+  writer.space(12);
+  if (!review.findings.length) {
+    await paragraph("Nenhum apontamento nesta revisão.");
+    return;
+  }
+
+  let preview;
+  let lastPage = 0;
   async function crop(pageNumber, marks) {
     if (lastPage !== pageNumber) {
       const page = await source.getPage(pageNumber),
@@ -90,49 +90,57 @@ async function appendReport(out, source, review) {
       }).promise;
       lastPage = pageNumber;
     }
-    const sample = canvas(preview.width, preview.height),
-      sc = sample.getContext("2d");
-    sc.drawImage(preview, 0, 0);
-    for (const mark of marks) paint(sc, mark, sample.width, sample.height);
-    const points = marks.flatMap((mark) => mark.points);
-    const xs = points.map(([x]) => x * sample.width),
-      ys = points.map(([, y]) => y * sample.height);
-    const range = (values) =>
-      values.reduce(
-        ([a, b], v) => [Math.min(v, a), Math.max(v, b)],
-        [Infinity, -Infinity],
-      );
-    const [x1, x2] = range(xs),
-      [y1, y2] = range(ys);
-    const left = Math.max(0, x1 - 80),
-      top = Math.max(0, y1 - 55);
-    const w = Math.min(sample.width - left, x2 + 100 - left),
-      h = Math.min(sample.height - top, y2 + 55 - top);
-    const scale = Math.min(850 / w, 160 / h, 1.4);
-    ctx.drawImage(sample, left, top, w, h, 64, y, w * scale, h * scale);
-    y += h * scale + 30;
+
+    const bounds = detailBounds(preview, marks);
+    const sections = coversSheet(preview, bounds) && marks.length > 1
+      ? marks.map((mark) => [mark])
+      : [marks];
+    for (const section of sections) {
+      writer.reserve(145);
+      let detail = sections.length === 1 ? bounds : detailBounds(preview, section);
+      if (coversSheet(preview, detail)) {
+        detail = partialBounds(preview, section[0]);
+        await paragraph("Recorte parcial da marca na página " + pageNumber + ".");
+      }
+      const { left, top, right, bottom } = detail;
+      const sheet = canvas(right - left, bottom - top);
+      const ctx = sheet.getContext("2d");
+      ctx.translate(-left, -top);
+      ctx.drawImage(preview, 0, 0);
+      for (const mark of section) paint(ctx, mark, preview.width, preview.height);
+      await writer.image(sheet);
+    }
   }
-  newPage();
+
   const byFinding = groupMarks(review.marks, "findingId");
   for (const finding of review.findings) {
-    if (y > 1050) await flush();
     const marks = byFinding.get(finding.id) ?? [];
+    writer.reserve(marks.length ? 195 : 60);
     const heading = [ref(finding.id), "Página " + finding.page];
     if (marks.length === 1) heading.push(marks[0].kind);
-    await line([...heading, finding.status].join("  ·  "));
+    await paragraph([...heading, finding.status].join("  ·  "), true);
     const byPage = groupMarks(marks, "page");
     for (const [page, pageMarks] of byPage) {
-      if (y > 1120) await flush();
+      writer.reserve(170);
       if (byPage.size > 1 || page !== finding.page)
-        await line("Recorte da página " + page);
+        await paragraph("Recorte da página " + page);
       await crop(page, pageMarks);
+      for (const mark of pageMarks) {
+        if (mark.textAnchor) await paragraph("Trecho citado · " + mark.textAnchor.quote);
+      }
     }
     if (finding.author) await paragraph("Autor: " + finding.author);
     if (finding.comment) await paragraph(finding.comment);
     if (finding.reply) await paragraph("Resposta: " + finding.reply);
-    y += 22;
+    writer.space(15);
   }
-  await flush();
+}
+
+export async function report(source, review) {
+  const out = await window.PDFLib.PDFDocument.create();
+  out.setTitle("Relatório de apontamentos");
+  await appendReport(out, source, review);
+  return new Blob([await out.save()], { type: "application/pdf" });
 }
 
 export async function annotated(bytes, source, review) {
@@ -155,6 +163,6 @@ export async function annotated(bytes, source, review) {
       rotate: window.PDFLib.degrees(page.rotate),
     });
   }
-  await appendReport(out, source, review);
+  if (review.findings.length) await appendReport(out, source, review);
   return new Blob([await out.save()], { type: "application/pdf" });
 }

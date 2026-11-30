@@ -18,7 +18,16 @@
       <nav>
         <button id="open" class="primary">Abrir documento</button
         ><button id="save" disabled>Salvar revisão</button
-        ><button id="export" disabled>Exportar PDF</button
+        ><button
+          id="export"
+          title="Inclui as pranchas marcadas e o relatório dos apontamentos."
+          disabled
+        >Exportar PDF comentado</button
+        ><button
+          id="export-report"
+          title="Inclui os apontamentos e seus recortes."
+          disabled
+        >Exportar relatório avulso</button
         ><button id="open-library">Biblioteca</button>
       </nav>
     </header>
@@ -44,11 +53,13 @@
             >Ferramenta
             <select id="tool">
               <option>Ler</option>
+              <option>Selecionar</option>
               <option>Mão</option>
             </select></label
           ><button id="toggle-thumbnails" type="button" aria-controls="document-navigation" aria-expanded="false">Miniaturas</button>
           <button id="toggle-outline" type="button" aria-controls="document-navigation" aria-expanded="false" hidden>Sumário</button>
-          <button id="undo">Desfazer</button
+          <button id="undo" title="Ctrl+Z">Desfazer</button
+          ><button id="redo" title="Ctrl+Shift+Z">Refazer</button
           ><button id="prev" aria-label="Página anterior">‹</button
           ><label>Página <input type="number" id="page" min="1" /></label
           ><span id="total"></span><span id="page-label" hidden></span
@@ -120,6 +131,7 @@
           ><button id="find-prev" aria-label="Ocorrência anterior" disabled>‹</button>
           ><button id="find-next" aria-label="Próxima ocorrência" disabled>›</button>
           ><span id="find-status" role="status">Digite o texto a localizar.</span
+          ><button id="comment-selection" disabled>Comentar seleção de texto</button
           ><button id="compare">Comparar com outro PDF</button
           ><input type="file" accept=".pdf" hidden id="otherFile" />
         </div>
@@ -148,11 +160,35 @@
           </section>
           <aside>
             <h2>Apontamentos</h2>
-            <label
-              >Filtrar por situação<select id="filter">
-                <option>Todas</option>
-              </select></label
-            >
+            <div class="finding-filters">
+              <label class="finding-search">
+                Buscar apontamentos
+                <input id="finding-search" type="search" placeholder="R-07, autor ou texto" />
+              </label>
+              <label>
+                Autor
+                <select id="finding-author"><option value="">Todos</option></select>
+              </label>
+              <label>
+                Página
+                <input id="finding-page" type="number" min="1" step="1" inputmode="numeric" placeholder="Todas" />
+              </label>
+              <label>
+                Situação
+                <select id="filter"><option>Todas</option></select>
+              </label>
+              <label>
+                Ordenar por
+                <select id="finding-sort">
+                  <option value="id">Número</option>
+                  <option value="page">Página</option>
+                </select>
+              </label>
+            </div>
+            <div class="finding-results">
+              <span id="finding-count" role="status"></span>
+              <button id="clear-finding-filters" type="button" disabled>Limpar filtros</button>
+            </div>
             <div id="list"></div>
             <form id="editor" hidden>
               <h3 id="itemTitle"></h3>
@@ -161,6 +197,10 @@
                 >Comentário<textarea id="comment" rows="3"></textarea></label
               ><label>Resposta<textarea id="reply" rows="2"></textarea></label
               ><label>Situação<select id="status"></select></label>
+              <section id="finding-quotes" aria-label="Trechos citados" hidden>
+                <h4>Trechos citados</h4>
+                <ul id="quote-list"></ul>
+              </section>
               <div id="finding-marks" hidden>
                 <label>
                   Marca nesta página
@@ -177,6 +217,25 @@
               </div>
               <button type="button" id="delete">Excluir apontamento</button>
             </form>
+            <section id="mark-group" aria-label="Grupo de marcas" hidden>
+              <h3 id="group-summary"></h3>
+              <div id="selected-callout" hidden>
+                <label>
+                  Texto da caixa da chamada
+                  <textarea id="selected-callout-text" rows="3" maxlength="250" aria-describedby="callout-move-help"></textarea>
+                </label>
+                <small id="callout-move-help">Em Selecionar, arraste a caixa para movê-la. Use as alças dos cantos para mudar o tamanho ou a alça da ponta para mudar o alvo.</small>
+              </div>
+              <div id="mark-group-controls">
+                <label>Vincular marca a <select id="group-target"></select></label>
+                <div class="finding-mark-actions">
+                  <button type="button" id="group-link" disabled>Vincular</button>
+                  <button type="button" id="group-release">Soltar marca</button>
+                  <button type="button" id="group-start" hidden>Criar apontamento</button>
+                </div>
+              </div>
+              <button type="button" id="group-release-all" hidden>Soltar todas as marcas</button>
+            </section>
           </aside>
         </div>
       </section>
@@ -230,6 +289,15 @@
         Guarde um estilo ou modelo, ou importe um kit.
       </p>
       <input type="file" hidden id="kit-file" accept=".revisakit,.json" />
+    </dialog>
+    <dialog id="group-conflict" aria-labelledby="group-conflict-title">
+      <h2 id="group-conflict-title"></h2>
+      <p>Os autores, comentários e respostas serão reunidos no destino. Se as duas situações já tiverem sido atualizadas, a do destino será mantida e a anterior aparecerá no comentário.</p>
+      <div id="group-conflict-content"></div>
+      <form method="dialog" class="finding-mark-actions">
+        <button value="cancel" autofocus>Cancelar</button>
+        <button value="merge" class="primary">Combinar e unir</button>
+      </form>
     </dialog>
     <footer id="message" role="status">
       PDF e revisão ficam no seu dispositivo.

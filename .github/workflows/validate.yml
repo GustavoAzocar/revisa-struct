@@ -13,6 +13,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: Instalar Poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y poppler-utils
+      - run: npm run check:export
       - run: npm run build
   tag:
     needs: validate

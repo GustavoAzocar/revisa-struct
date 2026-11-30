@@ -2,9 +2,15 @@
 
 Revisor local de PDFs do OpenStruct para pranchas, memórias de cálculo e outros documentos técnicos.
 
+Use o [RevisaStruct no navegador](https://revisastruct-openstruct.vercel.app/) ou abra a [página do aplicativo no OpenStruct](https://www.openstruct.com.br/apps/revisastruct) para instalar pelo Launcher ou baixar para Windows e Linux. As [notas da versão 0.2.0](.github/release-notes/v0.2.0.md) explicam as mudanças e a compatibilidade com as revisões anteriores.
+
 ## Uso
 
-Abra um PDF, selecione uma ferramenta e marque a página. Registre autor, comentário, resposta e situação no painel de apontamentos. Salve em `.revisa` para transportar o PDF original e continuar editando. Exporte o PDF comentado para compartilhar as marcações e um relatório ilustrado. O original é preservado.
+Abra um PDF, selecione uma ferramenta e marque a página. Registre autor, comentário, resposta e situação no painel de apontamentos. Salve em `.revisa` para transportar o PDF original e continuar editando. Use **Exportar PDF comentado** para compartilhar as pranchas com marcações e o relatório de apontamentos anexo. **Exportar relatório avulso** gera somente o relatório, com os apontamentos e seus recortes. O PDF de origem é preservado.
+
+O texto do relatório usa Liberation Sans incorporada, com suporte pesquisável a acentos, Ø, γ e outros caracteres presentes na fonte. Quando uma linha contém glifos externos à fonte, ela é renderizada como imagem com as fontes do dispositivo e fica fora da busca e da seleção. Os recortes são imagens nas duas saídas. Marcas distantes que, reunidas, ocupariam toda a folha recebem recortes individuais. Uma marca que cobre a folha tem seu recorte parcial identificado.
+
+Em **Chamada**, escreva o texto da caixa e clique no alvo ou arraste do alvo até onde deseja colocar a caixa. No modo **Selecionar**, arraste o corpo da caixa sem mover a ponta. Use a alça da ponta para trocar o alvo, as alças dos cantos para redimensionar e o campo **Texto da caixa da chamada** no painel para editar a inscrição sem mudar o comentário do apontamento. Para deixar a seta visível, posicione a caixa sem cobrir o alvo. O texto quebra em linhas sobre um fundo opaco e é reproduzido na exportação. As caixas criadas no app não podem ser reduzidas abaixo de 16% × 8% do lado menor da folha. Arquivos com caixas menores já existentes continuam abrindo.
 
 ## Biblioteca de ferramentas
 
@@ -45,6 +51,16 @@ O formato `REVISA02` guarda os apontamentos e a geometria separadamente.
 
 Arquivos `REVISA01` da 0.1.0 são convertidos em memória ao abrir. Cada item passa a ser um apontamento e uma marca vinculada, com o mesmo número, página e conteúdo. Ao salvar, o aplicativo grava em `REVISA02`. Para continuar usando a 0.1.0 com a mesma revisão, mantenha uma cópia do arquivo `REVISA01`.
 
+Quando a revisão contém um destaque criado pela seleção de texto, o arquivo usa `REVISA03`. A marca do tipo `Destaque` inclui `textAnchor.quote` com a citação e `textAnchor.rects` com os recortes `[esquerda, topo, direita, base]` em frações da página exibida. A versão lê normalmente os arquivos `REVISA01` e `REVISA02`. Uma revisão sem destaque de texto continua sendo gravada em `REVISA02`.
+
+Para comentar texto, selecione o trecho no modo **Ler** e clique em **Comentar seleção de texto**. Em páginas digitalizadas, a ferramenta **Destaque** continua disponível para marcar uma região.
+
 ## Desenvolvimento
 
 Use Node 22.13+ e npm. Execute `npm ci`, `npm run check` e `npm run build`. Para usar no navegador, execute `npm run dev`. A versão desktop utiliza Tauri 2. Com os pré-requisitos do Tauri instalados, execute `npm run desktop:dev` ou `npm run desktop:build`.
+
+## Teste de exportação
+
+Instale o Poppler com `pdftoppm` e `pdftotext` no PATH (pacote `poppler-utils` no Ubuntu). Depois de `npm ci`, execute `npm run check:export`. A mesma checagem roda no GitHub Actions.
+
+O teste gera um PDF com folhas A1 e A4, recortes deslocados e rotações de 0°, 90°, 180° e 270°. Compara a ponta visível de cada seta com o alvo do PDF original. O limite é de 4 px a 72 dpi efetivos (cerca de 1,41 mm), incluindo a espessura da ponta e a rasterização. Em páginas com `UserUnit`, a escala efetiva é calculada com a largura rasterizada e a dimensão física da folha. O teste também compara o texto extraído e confirma que os bytes de origem permanecem idênticos.
