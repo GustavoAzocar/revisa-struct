@@ -193,7 +193,10 @@
             </details>
             <p id="comparison-message" role="status" hidden></p>
             <div id="other-scroll">
-              <div id="other-paper"><canvas id="otherCanvas"></canvas></div>
+              <div id="other-paper">
+                <canvas id="otherCanvas"></canvas>
+                <div id="comparison-highlight" aria-hidden="true" hidden></div>
+              </div>
             </div>
           </section>
           <aside>
@@ -246,6 +249,21 @@
                 <button type="button" id="send-reply" disabled>Adicionar resposta</button>
               </section>
               <p class="attribution" id="last-intervention" hidden></p>
+              <fieldset id="comparison-evidence" hidden>
+                <legend>Conferência na revisão comparada</legend>
+                <p id="evidence-description" role="status"></p>
+                <div class="finding-mark-actions">
+                  <button id="evidence-region" type="button" aria-pressed="false">Selecionar região</button>
+                  <button id="evidence-whole-page" type="button">Usar página inteira</button>
+                </div>
+                <label>Justificativa
+                  <textarea id="evidence-reason" rows="2" maxlength="500"></textarea>
+                </label>
+                <div class="finding-mark-actions">
+                  <button id="evidence-verify" type="button">Verificar com evidência</button>
+                  <button id="evidence-reopen" type="button">Reabrir com evidência</button>
+                </div>
+              </fieldset>
               <section id="finding-quotes" aria-label="Trechos citados" hidden>
                 <h4>Trechos citados</h4>
                 <ul id="quote-list"></ul>

@@ -18,6 +18,8 @@ import { outlineList, outlinePage, pageLabel } from "./document-navigation.js";
 import { createRenderSlot, rasterScale, releaseCanvas } from "./render-jobs.js";
 import { createPagePairs } from "./page-pairs.js";
 import { linkedViewportPose, linkedViewportScale } from "./linked-viewports.js";
+import { identifyComparedPdf } from "./comparison-evidence.js";
+import { connectComparisonEvidence } from "./comparison-evidence-panel.js";
 import { filterFindings, findingAuthors, findingLocation, primaryFindingLocation } from "./finding-list.js";
 import { connectReferencePanel } from "./reference-panel.js";
 import {
@@ -291,8 +293,20 @@ function refreshFindingConversation(finding) {
       text.textContent = reply ? entry.value : entry.reason;
       item.append(text);
     }
+    if (entry.evidence) {
+      const label = document.createElement("p");
+      label.className = "comparison-evidence-label";
+      label.textContent = entry.evidence.name + " · p. " + entry.evidence.page +
+        (entry.evidence.region ? " · Região" : " · Página inteira");
+      const open = document.createElement("button");
+      open.type = "button";
+      open.textContent = "Ver evidência";
+      open.onclick = () => openComparisonEvidence(finding, entry.evidence);
+      item.append(label, open);
+    }
     return item;
   }));
+  updateVerification(finding);
 }
 
 function selectFinding(finding, mark = finding && primaryMark(finding)) {
@@ -312,7 +326,7 @@ function selectFinding(finding, mark = finding && primaryMark(finding)) {
     $("reply").value = replyDrafts.get(finding.id) ?? "";
     $("send-reply").disabled = !$("reply").value.trim();
     refreshFindingConversation(finding);
-  }
+  } else updateVerification(null);
   refreshFindingMarks();
   references.setFinding(finding);
   list();
@@ -939,7 +953,10 @@ $("cancel-placement").onclick = cancelPlacement;
 window.addEventListener("keydown", (event) => {
   if (!doc || busy || document.querySelector("dialog[open]")) return;
   if (event.key === "Escape") {
-    if (references.cancelPicking()) event.preventDefault();
+    if (verification.picking) {
+      event.preventDefault();
+      verification.cancel();
+    } else if (references.cancelPicking()) event.preventDefault();
     else if (placement) cancelPlacement();
     else if (pointerId !== undefined) {
       event.preventDefault();
@@ -1265,11 +1282,62 @@ window.addEventListener("beforeunload", (e) => {
   }
 });
 let comparison, pairs, comparisonLabels, requestedComparisonPage;
+let comparisonIdentity, evidenceVisit = 0;
 let comparisonView, comparisonReady = false, comparisonAnchor, comparisonZoomFrame;
 let linkedPose, linkedResizeTimer;
 const otherScroll = $("other-scroll");
 const incomingView = { base: null, compared: null };
 const linkedScroll = { base: null, compared: null };
+const verification = connectComparisonEvidence({
+  panel: $("comparison-evidence"),
+  paper: $("other-paper"),
+  overlay: $("comparison-highlight"),
+  onDecision(status, reason, evidence) {
+    const finding = review?.findings.find(({ id }) => id === selected);
+    if (!finding || !comparisonReady || evidence.page !== requestedComparisonPage ||
+        evidence.sha256 !== comparisonIdentity?.sha256) return false;
+    finishField();
+    const before = snapshotReview(review);
+    if (!changeFindingStatus(finding, status, reviewer.name, { reason, evidence })) return false;
+    remember(before);
+    refreshFindingConversation(finding);
+    changed();
+    list();
+    message(ref(finding.id) + " · " + status + " com evidência.");
+    return true;
+  },
+});
+
+function updateVerification(finding = review?.findings.find(({ id }) => id === selected)) {
+  verification.update({
+    finding, comparing: Boolean(comparison), identity: comparisonIdentity,
+    page: requestedComparisonPage, ready: comparisonReady,
+  });
+}
+
+async function openComparisonEvidence(finding, evidence) {
+  const visit = ++evidenceVisit;
+  const source = comparison;
+  if (!source) {
+    message("Abra o PDF comparado " + evidence.name + " para ver esta evidência.");
+    return;
+  }
+  if (comparisonIdentity?.sha256 !== evidence.sha256 || evidence.page > source.numPages) {
+    message("O PDF comparado aberto não corresponde à evidência. Abra " + evidence.name + ".");
+    return;
+  }
+  setComparisonMode("independent");
+  navigateToFinding(finding);
+  await drawComparison(evidence.page, { force: !comparisonReady });
+  if (visit !== evidenceVisit || source !== comparison || selected !== finding.id ||
+      requestedComparisonPage !== evidence.page || !comparisonReady) return;
+  verification.show(evidence.region);
+  if (evidence.region) {
+    const [x, y, right, bottom] = evidence.region;
+    centerView("compared", { x: (x + right) / 2, y: (y + bottom) / 2 });
+  }
+  message("Evidência localizada em " + evidence.name + " · p. " + evidence.page + ".");
+}
 
 function setCustomZoom(selectId, optionId, scale) {
   scale = clampZoom(scale);
@@ -1388,11 +1456,11 @@ for (const side of ["base", "compared"]) {
 connectViewport({
   area: otherScroll,
   paper: $("other-paper"),
-  tool: () => "Mão",
-  canPanTouch: () => true,
+  tool: () => verification.picking ? "Selecionar" : "Mão",
+  canPanTouch: () => !verification.picking,
   hasDocument: () => Boolean(comparison && comparisonView && !busy),
   currentZoom: () => comparisonAnchor?.scale ?? comparisonView?.scale ?? 1,
-  cancelDrawing() {},
+  cancelDrawing() { verification.cancel(); },
   zoom(scale, anchor) {
     if (comparisonView?.page !== requestedComparisonPage) return;
     incomingView.compared = null;
@@ -1439,6 +1507,7 @@ function updateComparisonControls() {
   const label = requestedComparisonPage && pageLabel(comparisonLabels, requestedComparisonPage);
   $("other-page-label").textContent = label ? "Rótulo " + label : "";
   $("other-page-label").hidden = !label;
+  updateVerification();
 }
 
 function refreshPairs() {
@@ -1525,6 +1594,7 @@ async function drawComparison(n, { force = false, viewSource = "base" } = {}) {
     }
     comparisonView = { page: n, scale };
     comparisonReady = true;
+    updateVerification();
     if (anchor && anchor === comparisonAnchor) {
       scrollView("compared", anchor.anchor);
       comparisonAnchor = null;
@@ -1533,6 +1603,7 @@ async function drawComparison(n, { force = false, viewSource = "base" } = {}) {
   } catch (error) {
     if (job.active) {
       requestedComparisonPage = undefined;
+      updateVerification();
       message("Falha ao exibir a comparação: " + error.message);
     }
   } finally {
@@ -1541,9 +1612,11 @@ async function drawComparison(n, { force = false, viewSource = "base" } = {}) {
 }
 async function closeComparison() {
   const old = comparison;
-  comparison = pairs = comparisonLabels = null;
+  comparison = pairs = comparisonLabels = comparisonIdentity = null;
+  evidenceVisit++;
   requestedComparisonPage = undefined;
   comparisonReady = false;
+  updateVerification();
   comparisonView = comparisonAnchor = linkedPose = null;
   incomingView.base = incomingView.compared = null;
   linkedScroll.base = linkedScroll.compared = null;
@@ -1557,6 +1630,7 @@ async function closeComparison() {
 }
 async function compare(input) {
   if (!input) return;
+  const identification = identifyComparedPdf(input.bytes).catch(() => null);
   const next = await pdfjs.getDocument({
     data: input.bytes,
     isEvalSupported: false,
@@ -1565,8 +1639,10 @@ async function compare(input) {
     cMapPacked: true,
     wasmUrl: "/vendor/pdfjs/wasm/",
   }).promise;
+  const sha256 = await identification;
   await closeComparison();
   comparison = next;
+  comparisonIdentity = sha256 ? { name: input.name, sha256 } : null;
   pairs = createPagePairs(doc.numPages, next.numPages);
   $("otherName").textContent = input.name;
   $("pair-base-name").textContent = review.name;

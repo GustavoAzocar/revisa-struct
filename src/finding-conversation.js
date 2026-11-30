@@ -9,9 +9,9 @@ export function appendFindingReply(finding, text, author, now = new Date()) {
   return true;
 }
 
-export function changeFindingStatus(finding, status, author, { reason, now } = {}) {
+export function changeFindingStatus(finding, status, author, { reason, evidence, now } = {}) {
   if (!statuses.includes(status)) throw Error("Situação inválida.");
-  return recordIntervention(finding, "status", status, author, now, { reason: reason?.trim() });
+  return recordIntervention(finding, "status", status, author, now, { reason: reason?.trim(), evidence });
 }
 
 function oldReply(value, stamp, sourceFindingId) {

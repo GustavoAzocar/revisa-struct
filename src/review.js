@@ -18,6 +18,7 @@ const modelMagic = "REVISA02";
 const textMagic = "REVISA03";
 const referenceMagic = "REVISA04";
 const authorshipMagic = "REVISA05";
+const evidenceMagic = "REVISA06";
 const magicLength = modelMagic.length;
 const headerSize = 12;
 const encode = new TextEncoder();
@@ -229,7 +230,9 @@ export function pack(pdf, review) {
   const hasAuthorship = review.findings.some(({ createdAt, replyAttribution, events }) =>
     createdAt || replyAttribution || events?.length) ||
     review.marks.some(({ author, createdAt }) => author !== undefined || createdAt !== undefined);
-  const version = hasAuthorship ? authorshipMagic : review.findings.some(({ references }) => references?.length)
+  const hasEvidence = review.findings.some(({ events }) => events?.some(({ evidence }) => evidence));
+  const version = hasEvidence ? evidenceMagic : hasAuthorship ? authorshipMagic :
+    review.findings.some(({ references }) => references?.length)
     ? referenceMagic
     : review.marks.some(({ textAnchor }) => textAnchor) ? textMagic : modelMagic;
   header.set(encode.encode(version));
@@ -242,7 +245,7 @@ export function pack(pdf, review) {
 export function unpack(bytes) {
   if (bytes.length < headerSize) throw Error("Revisão incompleta.");
   const version = String.fromCharCode(...bytes.subarray(0, magicLength));
-  if (![legacyMagic, modelMagic, textMagic, referenceMagic, authorshipMagic].includes(version))
+  if (![legacyMagic, modelMagic, textMagic, referenceMagic, authorshipMagic, evidenceMagic].includes(version))
     throw Error("Versão de arquivo .revisa desconhecida.");
   const header = new DataView(bytes.buffer, bytes.byteOffset, headerSize);
   const end = headerSize + header.getUint32(magicLength);
