@@ -1,5 +1,6 @@
 import { paint, ref } from "./review.js";
 import { reportWriter } from "./report-layout.js";
+import { describeReference } from "./finding-references.js";
 
 function canvas(width, height) {
   const c = document.createElement("canvas");
@@ -132,6 +133,11 @@ async function appendReport(out, source, review) {
     if (finding.author) await paragraph("Autor: " + finding.author);
     if (finding.comment) await paragraph(finding.comment);
     if (finding.reply) await paragraph("Resposta: " + finding.reply);
+    if (finding.references?.length) {
+      writer.reserve(42);
+      await paragraph("Referências no PDF", true);
+      for (const reference of finding.references) await paragraph(describeReference(reference));
+    }
     writer.space(15);
   }
 }

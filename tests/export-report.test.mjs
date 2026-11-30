@@ -68,6 +68,10 @@ test("relatório conserva texto pesquisável, comentário paginado e recorte nas
       author: "Lúcia Gonçalves",
       comment: longComment,
       reply: "Resposta final com ação, Ø e γ.",
+      references: [
+        { page: 1, region: [0.1, 0.2, 0.3, 0.4], description: "Tabela C35" },
+        { page: 2, description: "Trecho com C30" },
+      ],
     }, {
       id: 8,
       page: 1,
@@ -113,6 +117,8 @@ test("relatório conserva texto pesquisável, comentário paginado e recorte nas
   assert.equal(contents(annotatedPages.slice(2)), contents(reportPages));
   assert.doesNotMatch(contents(reportPages), /ORIGINAL/);
   assert.match(contents(reportPages), /Trecho citado · Trecho da equação γ/u);
+  assert.match(contents(reportPages), /R-07 · Página 2.*Referências no PDF.*Página 1 · região selecionada — Tabela C35.*Página 2 — Trecho com C30/u);
+  assert.equal((contents(reportPages).match(/R-07/g) ?? []).length, 1);
   assert.match(contents(reportPages), /Linha 110.*Resposta final com ação, Ø e γ/u);
   assert.ok(contents(reportPages).replaceAll(" ", "").includes("PalavraSemEspaços".repeat(65)));
   assert.match(contents(reportPages), /Última resposta no relatório/u);

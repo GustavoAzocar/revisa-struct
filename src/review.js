@@ -1,5 +1,6 @@
 import { validTextAnchor } from "./text-anchor.js";
 import { wrapCalloutText } from "./callout.js";
+import { validReference } from "./finding-references.js";
 
 export const kinds = [
   "Nota",
@@ -14,6 +15,7 @@ export const statuses = ["Aberto", "Respondido", "Verificado"];
 const legacyMagic = "REVISA01";
 const modelMagic = "REVISA02";
 const textMagic = "REVISA03";
+const referenceMagic = "REVISA04";
 const magicLength = modelMagic.length;
 const headerSize = 12;
 const encode = new TextEncoder();
@@ -135,6 +137,10 @@ function validateReview(review) {
       )
     )
       throw Error("Dados inválidos no apontamento " + ref(finding.id) + ".");
+    if (finding.references !== undefined &&
+        (!Array.isArray(finding.references) || !finding.references.every((reference) => validReference(reference)))) {
+      throw Error("Referência interna inválida no apontamento " + ref(finding.id) + ".");
+    }
     findingIds.add(finding.id);
   }
 
@@ -205,7 +211,9 @@ export function pack(pdf, review) {
   validateReview(review);
   const meta = encode.encode(JSON.stringify(review));
   const header = new Uint8Array(headerSize);
-  const version = review.marks.some(({ textAnchor }) => textAnchor) ? textMagic : modelMagic;
+  const version = review.findings.some(({ references }) => references?.length)
+    ? referenceMagic
+    : review.marks.some(({ textAnchor }) => textAnchor) ? textMagic : modelMagic;
   header.set(encode.encode(version));
   new DataView(header.buffer).setUint32(magicLength, meta.length);
   return new Blob([header, meta, pdf], {
@@ -216,7 +224,7 @@ export function pack(pdf, review) {
 export function unpack(bytes) {
   if (bytes.length < headerSize) throw Error("Revisão incompleta.");
   const version = String.fromCharCode(...bytes.subarray(0, magicLength));
-  if (version !== modelMagic && version !== textMagic && version !== legacyMagic)
+  if (![legacyMagic, modelMagic, textMagic, referenceMagic].includes(version))
     throw Error("Versão de arquivo .revisa desconhecida.");
   const header = new DataView(bytes.buffer, bytes.byteOffset, headerSize);
   const end = headerSize + header.getUint32(magicLength);

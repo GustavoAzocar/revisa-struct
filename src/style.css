@@ -454,6 +454,38 @@ body.busy main {
   border-top: 1px solid #d9d2c7;
   margin-top: 15px;
 }
+#finding-references {
+  border-top: 1px solid #d9d2c7;
+  margin-top: 15px;
+}
+#reference-draft input,
+#reference-draft textarea {
+  min-width: 0;
+  width: 100%;
+}
+#reference-region-status {
+  color: #524b42;
+  font-size: 13px;
+}
+#reference-list {
+  padding: 0;
+  list-style: none;
+}
+#reference-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: 6px;
+}
+#reference-list button:first-child {
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#reference-list button[aria-pressed="true"] {
+  border-color: #245e87;
+  background: #eaf3fb;
+}
 #selected-style {
   margin: 12px 0;
   padding: 10px;
@@ -629,4 +661,24 @@ body.busy main {
   background: #ffe46a7a;
   border: 1px solid #b35b00;
   border-radius: 2px;
+}
+#reference-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+#reference-layer.picking {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+#reference-region {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px dashed #155bbd;
+  outline: 1px solid white;
+  background: #1e69ae24;
+  pointer-events: none;
 }

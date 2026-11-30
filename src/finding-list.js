@@ -1,4 +1,5 @@
 import { ref } from "./review.js";
+import { referenceLocation } from "./finding-references.js";
 
 const authorName = ({ author }) => author.trim();
 const authorOrder = new Intl.Collator("pt-BR");
@@ -29,13 +30,16 @@ export function filterFindings(
     }
   }
   const matching = findings.filter((finding) => {
-    if (onPage && finding.page !== page && !onPage.has(finding.id)) return false;
+    const references = finding.references ?? [];
+    if (onPage && finding.page !== page && !onPage.has(finding.id) &&
+        !references.some((reference) => reference.page === page)) return false;
     if (author !== null && authorName(finding) !== author) return false;
     if (status !== null && finding.status !== status) return false;
     if (!terms.length) return true;
     const text = fold([
       ref(finding.id), finding.author, finding.comment, finding.reply,
       ...(quotesByFinding.get(finding.id) ?? []),
+      ...references.map(({ description }) => description),
     ].join(" "));
     return terms.every((term) =>
       typeof term === "number" ? finding.id === term : text.includes(term),
@@ -49,9 +53,21 @@ export function filterFindings(
 
 export function findingLocation(finding, marks, requestedPage = finding.page) {
   const linked = marks.filter(({ findingId }) => findingId === finding.id);
-  const mark = linked.find(({ page }) => page === requestedPage) ??
-    linked.find(({ page }) => page === finding.page) ?? linked[0];
+  const requestedMark = linked.find(({ page }) => page === requestedPage);
+  if (requestedMark) return markLocation(requestedMark);
+  const reference = requestedPage !== finding.page &&
+    finding.references?.find(({ page }) => page === requestedPage);
+  if (reference) return { ...referenceLocation(reference), reference };
+  const mark = linked.find(({ page }) => page === finding.page) ?? linked[0];
   if (!mark) return { page: finding.page, point: null };
+  return markLocation(mark);
+}
+
+export function primaryFindingLocation(finding, mark) {
+  return mark ? markLocation(mark) : { page: finding.page, point: null };
+}
+
+function markLocation(mark) {
   let [[left, top]] = mark.points;
   let right = left;
   let bottom = top;

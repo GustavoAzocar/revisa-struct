@@ -16,7 +16,8 @@ import { anchoredScroll, clampZoom, connectViewport, viewScale } from "./viewpor
 import { queryTerm, searchDocument } from "./text-search.js";
 import { outlineList, outlinePage, pageLabel } from "./document-navigation.js";
 import { createRenderSlot, rasterScale, releaseCanvas } from "./render-jobs.js";
-import { filterFindings, findingAuthors, findingLocation } from "./finding-list.js";
+import { filterFindings, findingAuthors, findingLocation, primaryFindingLocation } from "./finding-list.js";
+import { connectReferencePanel } from "./reference-panel.js";
 import {
   adjustedPoints,
   clamp,
@@ -117,15 +118,40 @@ let width = 0,
 const viewerScroll = $("scroll");
 const pageRender = createRenderSlot();
 const comparisonRender = createRenderSlot();
+const references = connectReferencePanel({
+  currentPage: () => pageNo,
+  pageCount: () => doc.numPages,
+  ready: () => ready,
+  navigate: focusLocation,
+  goHome: (finding) => focusLocation(primaryFindingLocation(finding, primaryMark(finding))),
+  commit(finding, items) {
+    finishField();
+    remember();
+    if (items.length) finding.references = items;
+    else delete finding.references;
+    changed();
+    list();
+  },
+  message,
+  beforePick() {
+    cancelPointer();
+    if (placement) cancelPlacement();
+  },
+  captureChanged() {
+    viewportCursor();
+    updateTextAction();
+  },
+});
 const viewportCursor = connectViewport({
   area: viewerScroll,
   paper: $("paper"),
-  tool: () => $("tool").value,
-  canPanTouch: () => $("tool").value === "Ler" && !placement,
+  tool: () => references.picking ? "" : $("tool").value,
+  canPanTouch: () => !references.picking && $("tool").value === "Ler" && !placement,
   hasDocument: () => Boolean(doc && !busy),
   currentZoom: () => pendingZoom?.scale ?? appliedZoom,
   cancelDrawing() {
     cancelPointer();
+    references.cancelPicking();
     placementPreview = null;
     if (ready) refreshMarks();
   },
@@ -150,6 +176,7 @@ for (const s of statuses)
 async function run(fn) {
   if (busy) return;
   cancelPointer();
+  references.cancelPicking();
   finishField();
   busy = true;
   document.body.classList.add("busy");
@@ -230,6 +257,7 @@ function selectFinding(finding, mark = finding && primaryMark(finding)) {
       $(key).value = finding[key];
   }
   refreshFindingMarks();
+  references.setFinding(finding);
   list();
 }
 function readFindingFilters() {
@@ -265,9 +293,18 @@ function refreshFindingAuthors() {
 }
 
 function navigateToFinding(finding, requestedPage) {
-  const location = findingLocation(finding, review.marks, requestedPage ?? finding.page);
-  findingFocus = { id: finding.id, ...location };
+  const { reference, ...location } = findingLocation(finding, review.marks, requestedPage ?? finding.page);
   selectFinding(finding);
+  if (reference) references.visit(reference);
+  else {
+    references.setActive();
+    focusLocation(location);
+  }
+}
+
+function focusLocation(location) {
+  finishField();
+  findingFocus = { id: selected, ...location };
   show(location.page);
 }
 
@@ -372,6 +409,7 @@ async function show(n) {
   $("find-overlay").replaceChildren();
   pageNo = Math.min(Math.max(1, Math.round(Number(n) || 1)), source.numPages);
   const number = pageNo;
+  references.refreshPage();
   if (pendingZoom?.page !== number) pendingZoom = null;
   thumbnails.setPage(number);
   if (findingFocus?.page !== number) findingFocus = null;
@@ -440,6 +478,7 @@ async function show(n) {
       pendingZoom = null;
     }
     applyFindingFocus();
+    references.paint();
     updateTextAction();
     renderedText = { page: number, divs: textLayer.textDivs };
     paintSearch();
@@ -468,12 +507,16 @@ async function load(input) {
     wasmUrl: "/vendor/pdfjs/wasm/",
   }).promise;
   const outsidePdf = ({ page }) => page > next.numPages;
+  const invalidReference = data.review.findings.some(({ references }) => references?.some(outsidePdf));
   if (
+    invalidReference ||
     data.review.findings.some(outsidePdf) ||
     data.review.marks.some(outsidePdf)
   ) {
     await next.destroy();
-    throw Error("A revisão indica uma página que não existe no PDF.");
+    throw Error(invalidReference
+      ? "A revisão contém uma referência para uma página que não existe no PDF."
+      : "A revisão indica uma página que não existe no PDF.");
   }
   clearSearch("Digite o texto a localizar.");
   $("query").value = "";
@@ -572,6 +615,7 @@ function readStyleInputs(prefix, preservedWidth) {
 }
 function setTool(kind, style = nextMarkStyles.get(kind) ?? defaultStyle(kind)) {
   cancelPointer();
+  references.cancelPicking();
   placement = placementPreview = null;
   $("tool").value = kind;
   writeStyleInputs("mark", style);
@@ -606,7 +650,7 @@ function modelSource() {
 }
 
 function activeTextLayer() {
-  return ready && !placement && $("tool").value === "Ler"
+  return ready && !placement && !references.picking && $("tool").value === "Ler"
     ? $("paper").querySelector(".textLayer")
     : null;
 }
@@ -827,7 +871,8 @@ $("cancel-placement").onclick = cancelPlacement;
 window.addEventListener("keydown", (event) => {
   if (!doc || busy || document.querySelector("dialog[open]")) return;
   if (event.key === "Escape") {
-    if (placement) cancelPlacement();
+    if (references.cancelPicking()) event.preventDefault();
+    else if (placement) cancelPlacement();
     else if (pointerId !== undefined) {
       event.preventDefault();
       const editing = Boolean(editingMark);
