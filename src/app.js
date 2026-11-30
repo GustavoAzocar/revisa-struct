@@ -34,6 +34,7 @@ import { selectedTextGeometry, textRange } from "./text-anchor.js";
 import { choose, deliver } from "./io.js";
 import { createDraftTracker, draftKey, getDraftStore } from "./drafts.js";
 import { annotated, report } from "./export.js";
+import { connectExportDialog } from "./export-dialog.js";
 import { placeModel } from "./library.js";
 import { connectLibrary } from "./library-panel.js";
 import {
@@ -51,6 +52,7 @@ function draftStatus(text) {
 }
 const draftStore = getDraftStore();
 const drafts = createDraftTracker(draftStore, draftStatus);
+const chooseExport = connectExportDialog($("export-dialog"));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) drafts.checkpoint();
 });
@@ -1236,26 +1238,28 @@ $("save").onclick = () =>
     $("name").textContent = review.name;
     message("Revisão salva com o PDF original e os apontamentos.");
   });
-$("export").onclick = () =>
-  run(async () => {
-    message("Preparando PDF com marcações e relatório…");
-    if (
-      await deliver(
-        await annotated(bytes, doc, review),
-        stem() + "-comentado.pdf",
-        sourcePath,
-      )
-    )
-      message("PDF comentado exportado.");
+function exportPdf(format) {
+  return run(async () => {
+    const selection = await chooseExport(review, doc.numPages, format);
+    if (!selection) {
+      message("Exportação cancelada.");
+      return;
+    }
+    const commented = format === "annotated";
+    const filtered = selection.mode === "filtered";
+    message(commented ? "Preparando PDF com marcações e relatório…" : "Preparando relatório avulso…");
+    const options = { pages: filtered ? selection.pages : undefined, includeFree: selection.includeFree };
+    const file = commented
+      ? await annotated(bytes, doc, selection.review, options)
+      : await report(doc, selection.review, options);
+    const name = stem() + (commented ? "-comentado" : "-relatorio") + (filtered ? "-filtrado" : "") + ".pdf";
+    if (await deliver(file, name, sourcePath))
+      message(commented ? "PDF comentado exportado." : "Relatório avulso exportado.");
     else message("Exportação cancelada.");
   });
-$("export-report").onclick = () =>
-  run(async () => {
-    message("Preparando relatório avulso…");
-    if (await deliver(await report(doc, review), stem() + "-relatorio.pdf", sourcePath))
-      message("Relatório avulso exportado.");
-    else message("Exportação cancelada.");
-  });
+}
+$("export").onclick = () => exportPdf("annotated");
+$("export-report").onclick = () => exportPdf("report");
 window.addEventListener("beforeunload", (e) => {
   const pendingText = editingField &&
     editingField.element.value !== editingField.record[editingField.key];

@@ -32,14 +32,15 @@ function groupMarks(marks, key) {
   return groups;
 }
 
-async function appendReport(out, source, review) {
+async function appendReport(out, source, review, includeFree) {
   const writer = await reportWriter(out, canvas, png);
   const { paragraph } = writer;
   await paragraph("Documento: " + review.name);
   writer.space(12);
+  const free = includeFree ? review.marks.filter(({ findingId }) => findingId === null) : [];
   if (!review.findings.length) {
     await paragraph("Nenhum apontamento nesta revisão.");
-    return;
+    if (!free.length) return;
   }
 
   const measurement = canvas(1, 1).getContext("2d");
@@ -98,19 +99,36 @@ async function appendReport(out, source, review) {
     }
     writer.space(15);
   }
+  if (free.length) {
+    writer.reserve(76);
+    await paragraph("Marcas livres", true);
+    for (const [page, marks] of groupMarks(free, "page")) await crop(page, marks);
+  }
 }
 
-export async function report(source, review) {
+export async function report(source, review, { includeFree = false } = {}) {
   const out = await window.PDFLib.PDFDocument.create();
   out.setTitle("Relatório de apontamentos");
-  await appendReport(out, source, review);
+  await appendReport(out, source, review, includeFree);
   return new Blob([await out.save()], { type: "application/pdf" });
 }
 
-export async function annotated(bytes, source, review) {
-  const out = await window.PDFLib.PDFDocument.load(bytes);
+export async function annotated(bytes, source, review, { pages, includeFree = false } = {}) {
+  const original = await window.PDFLib.PDFDocument.load(bytes);
+  const out = pages ? await window.PDFLib.PDFDocument.create() : original;
+  let pagePositions;
+  if (pages) {
+    const copied = await out.copyPages(original, pages.map((page) => page - 1));
+    pagePositions = new Map();
+    copied.forEach((page, index) => {
+      pagePositions.set(pages[index], index);
+      out.addPage(page);
+    });
+  }
   const byPage = groupMarks(review.marks, "page");
   for (const [number, marks] of byPage) {
+    const position = pages ? pagePositions.get(number) : number - 1;
+    if (position === undefined) continue;
     const page = await source.getPage(number),
       v = page.getViewport({ scale: 1 });
     const scale = Math.min(3, 3000 / Math.max(v.width, v.height));
@@ -119,7 +137,7 @@ export async function annotated(bytes, source, review) {
     for (const mark of marks) paint(ctx, mark, layer.width, layer.height);
     const img = await out.embedPng(await png(layer)),
       [x, y] = v.convertToPdfPoint(0, v.height);
-    out.getPage(number - 1).drawImage(img, {
+    out.getPage(position).drawImage(img, {
       x,
       y,
       width: v.width / page.userUnit,
@@ -127,6 +145,7 @@ export async function annotated(bytes, source, review) {
       rotate: window.PDFLib.degrees(page.rotate),
     });
   }
-  if (review.findings.length) await appendReport(out, source, review);
+  if (review.findings.length || (includeFree && review.marks.some(({ findingId }) => findingId === null)))
+    await appendReport(out, source, review, includeFree);
   return new Blob([await out.save()], { type: "application/pdf" });
 }
