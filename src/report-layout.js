@@ -3,6 +3,8 @@ const PAGE_HEIGHT = 842;
 const MARGIN = 42;
 const CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN;
 const BODY_SIZE = 12;
+export const reportImageWidth = CONTENT_WIDTH;
+export const reportImageHeight = 220;
 const TITLE = "RevisaStruct · Apontamentos";
 const graphemes = typeof Intl.Segmenter === "function"
   ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
@@ -129,12 +131,13 @@ export async function reportWriter(out, canvas, png) {
     }
   }
 
-  async function image(sheet) {
+  async function image(sheet, caption) {
     const image = await out.embedPng(await png(sheet));
-    const scale = Math.min(CONTENT_WIDTH / image.width, 105 / image.height, 0.84);
+    const scale = Math.min(reportImageWidth / image.width, reportImageHeight / image.height);
     const width = image.width * scale;
     const height = image.height * scale;
-    reserve(height + 16);
+    reserve(height + 38);
+    await paragraph(caption);
     page.drawImage(image, { x: MARGIN, y: cursor - height, width, height });
     cursor -= height + 16;
   }

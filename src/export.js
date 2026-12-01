@@ -3,6 +3,8 @@ import { reportWriter } from "./report-layout.js";
 import { describeReference } from "./finding-references.js";
 import { describeAttribution } from "./authorship.js";
 import { findingConversation } from "./finding-conversation.js";
+import { reportDetails } from "./report-details.js";
+import { releaseCanvas } from "./render-jobs.js";
 
 function canvas(width, height) {
   const c = document.createElement("canvas");
@@ -31,87 +33,55 @@ function groupMarks(marks, key) {
   return groups;
 }
 
-function detailBounds(preview, marks) {
-  let minX = preview.width, minY = preview.height, maxX = 0, maxY = 0;
-  for (const mark of marks) {
-    for (const [x, y] of mark.points) {
-      minX = Math.min(minX, x * preview.width);
-      minY = Math.min(minY, y * preview.height);
-      maxX = Math.max(maxX, x * preview.width);
-      maxY = Math.max(maxY, y * preview.height);
-    }
-  }
-  return {
-    left: Math.max(0, Math.floor(minX - 80)),
-    top: Math.max(0, Math.floor(minY - 55)),
-    right: Math.min(preview.width, Math.ceil(maxX + 100)),
-    bottom: Math.min(preview.height, Math.ceil(maxY + 55)),
-  };
-}
-
-function coversSheet(preview, { left, top, right, bottom }) {
-  return left === 0 && top === 0 && right === preview.width && bottom === preview.height;
-}
-
-// A mark drawn across the entire sheet still has a detail around its first point.
-function partialBounds(preview, mark) {
-  const [x, y] = mark.points[0];
-  const { width, height } = preview;
-  if (width >= height) {
-    const span = Math.floor(width * 0.8);
-    const left = Math.min(width - span, Math.max(0, Math.round(x * width - span / 2)));
-    return { left, top: 0, right: left + span, bottom: height };
-  }
-  const span = Math.floor(height * 0.8);
-  const top = Math.min(height - span, Math.max(0, Math.round(y * height - span / 2)));
-  return { left: 0, top, right: width, bottom: top + span };
-}
-
-async function appendReport(out, source, review) {
+async function appendReport(out, source, review, includeFree) {
   const writer = await reportWriter(out, canvas, png);
   const { paragraph } = writer;
   await paragraph("Documento: " + review.name);
   writer.space(12);
+  const free = includeFree ? review.marks.filter(({ findingId }) => findingId === null) : [];
   if (!review.findings.length) {
     await paragraph("Nenhum apontamento nesta revisão.");
-    return;
+    if (!free.length) return;
   }
 
-  let preview;
-  let lastPage = 0;
+  const measurement = canvas(1, 1).getContext("2d");
   async function crop(pageNumber, marks) {
-    if (lastPage !== pageNumber) {
-      const page = await source.getPage(pageNumber),
-        base = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({
-        scale: 1500 / Math.max(base.width, base.height),
-      });
-      preview = canvas(viewport.width, viewport.height);
-      await page.render({
-        canvasContext: preview.getContext("2d"),
-        viewport,
-      }).promise;
-      lastPage = pageNumber;
+    const unavailable = () => paragraph("Recorte indisponível na página " + pageNumber + ".");
+    let page, base;
+    try {
+      page = await source.getPage(pageNumber);
+      base = page.getViewport({ scale: 1 });
+    } catch {
+      await unavailable();
+      return;
     }
-
-    const bounds = detailBounds(preview, marks);
-    const sections = coversSheet(preview, bounds) && marks.length > 1
-      ? marks.map((mark) => [mark])
-      : [marks];
-    for (const section of sections) {
-      writer.reserve(145);
-      let detail = sections.length === 1 ? bounds : detailBounds(preview, section);
-      if (coversSheet(preview, detail)) {
-        detail = partialBounds(preview, section[0]);
-        await paragraph("Recorte parcial da marca na página " + pageNumber + ".");
+    const details = reportDetails(measurement, base, marks);
+    for (const [i, { bounds, marks: subjects, kind }] of details.entries()) {
+      const { left, top, right, bottom } = bounds;
+      const width = right - left, height = bottom - top;
+      const scale = Math.min(3, 1600 / Math.max(width, height));
+      const sheet = canvas(width * scale, height * scale);
+      const context = sheet.getContext("2d");
+      try {
+        try {
+          const viewport = page.getViewport({ scale });
+          if (!context) throw Error("Não foi possível criar o recorte.");
+          await page.render({
+            canvasContext: context, viewport, transform: [1, 0, 0, 1, -left * scale, -top * scale],
+          }).promise;
+        } catch {
+          await unavailable();
+          continue;
+        }
+        context.setTransform(scale, 0, 0, scale, -left * scale, -top * scale);
+        // O cabeçalho identifica o apontamento e deixa o detalhe livre da etiqueta.
+        for (const mark of subjects) paint(context, mark, base.width, base.height, { showLabel: false });
+        const caption = (kind === "overview" ? "Visão geral" : "Recorte") +
+          " da página " + pageNumber + (details.length > 1 ? " · " + (i + 1) + "/" + details.length : "");
+        await writer.image(sheet, caption);
+      } finally {
+        releaseCanvas(sheet);
       }
-      const { left, top, right, bottom } = detail;
-      const sheet = canvas(right - left, bottom - top);
-      const ctx = sheet.getContext("2d");
-      ctx.translate(-left, -top);
-      ctx.drawImage(preview, 0, 0);
-      for (const mark of section) paint(ctx, mark, preview.width, preview.height);
-      await writer.image(sheet);
     }
   }
 
@@ -122,11 +92,9 @@ async function appendReport(out, source, review) {
     const heading = [ref(finding.id), "Página " + finding.page];
     if (marks.length === 1) heading.push(marks[0].kind);
     await paragraph([...heading, finding.status].join("  ·  "), true);
+    if (!marks.length) await paragraph("Sem marca gráfica neste apontamento.");
     const byPage = groupMarks(marks, "page");
     for (const [page, pageMarks] of byPage) {
-      writer.reserve(170);
-      if (byPage.size > 1 || page !== finding.page)
-        await paragraph("Recorte da página " + page);
       await crop(page, pageMarks);
       for (const mark of pageMarks) {
         if (mark.textAnchor) await paragraph("Trecho citado · " + mark.textAnchor.quote);
@@ -152,19 +120,36 @@ async function appendReport(out, source, review) {
     }
     writer.space(15);
   }
+  if (free.length) {
+    writer.reserve(76);
+    await paragraph("Marcas livres", true);
+    for (const [page, marks] of groupMarks(free, "page")) await crop(page, marks);
+  }
 }
 
-export async function report(source, review) {
+export async function report(source, review, { includeFree = false } = {}) {
   const out = await window.PDFLib.PDFDocument.create();
   out.setTitle("Relatório de apontamentos");
-  await appendReport(out, source, review);
+  await appendReport(out, source, review, includeFree);
   return new Blob([await out.save()], { type: "application/pdf" });
 }
 
-export async function annotated(bytes, source, review) {
-  const out = await window.PDFLib.PDFDocument.load(bytes);
+export async function annotated(bytes, source, review, { pages, includeFree = false } = {}) {
+  const original = await window.PDFLib.PDFDocument.load(bytes);
+  const out = pages ? await window.PDFLib.PDFDocument.create() : original;
+  let pagePositions;
+  if (pages) {
+    const copied = await out.copyPages(original, pages.map((page) => page - 1));
+    pagePositions = new Map();
+    copied.forEach((page, index) => {
+      pagePositions.set(pages[index], index);
+      out.addPage(page);
+    });
+  }
   const byPage = groupMarks(review.marks, "page");
   for (const [number, marks] of byPage) {
+    const position = pages ? pagePositions.get(number) : number - 1;
+    if (position === undefined) continue;
     const page = await source.getPage(number),
       v = page.getViewport({ scale: 1 });
     const scale = Math.min(3, 3000 / Math.max(v.width, v.height));
@@ -173,7 +158,7 @@ export async function annotated(bytes, source, review) {
     for (const mark of marks) paint(ctx, mark, layer.width, layer.height);
     const img = await out.embedPng(await png(layer)),
       [x, y] = v.convertToPdfPoint(0, v.height);
-    out.getPage(number - 1).drawImage(img, {
+    out.getPage(position).drawImage(img, {
       x,
       y,
       width: v.width / page.userUnit,
@@ -181,6 +166,18 @@ export async function annotated(bytes, source, review) {
       rotate: window.PDFLib.degrees(page.rotate),
     });
   }
-  if (review.findings.length) await appendReport(out, source, review);
+  if (review.findings.length || (includeFree && review.marks.some(({ findingId }) => findingId === null)))
+    await appendReport(out, source, review, includeFree);
+  if (pages?.length) {
+    const { PDFName, PDFHexString } = window.PDFLib;
+    const labels = await source.getPageLabels();
+    const entries = pages.flatMap((page, index) => [
+      index, { P: PDFHexString.fromText(labels?.[page - 1] ?? String(page)) },
+    ]);
+    if (out.getPageCount() > pages.length) {
+      entries.push(pages.length, { S: PDFName.of("D"), P: PDFHexString.fromText("Relatório ") });
+    }
+    out.catalog.set(PDFName.of("PageLabels"), out.context.obj({ Nums: entries }));
+  }
   return new Blob([await out.save()], { type: "application/pdf" });
 }

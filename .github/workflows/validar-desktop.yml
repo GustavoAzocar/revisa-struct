@@ -1,0 +1,41 @@
+name: Validar persistência desktop
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/validar-desktop.yml
+      - src-tauri/**
+      - src/io.js
+      - src/drafts.js
+      - package.json
+      - package-lock.json
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Testes nativos (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: runner.os == 'Linux'
+        name: Instalar dependências do Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: npm ci
+      - run: npm run build
+      - run: cargo +stable test --locked --manifest-path src-tauri/Cargo.toml
