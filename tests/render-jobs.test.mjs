@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRenderSlot, rasterScale } from "../src/render-jobs.js";
+import { createRenderFeedback } from "../src/render-feedback.js";
 
 test("cancela a etapa anterior ao iniciar outra ou fechar o visualizador", async () => {
   const slot = createRenderSlot();
@@ -40,4 +41,26 @@ test("limita dimensões e pixels arredondados mesmo com resolução alta", () =>
     assert.ok(w <= 3600 && h <= 3600);
     assert.ok(w * h <= 8_000_000);
   }
+});
+
+test("mostra espera longa sem piscar nem apagar o aviso de uma página mais nova", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const element = { hidden: true, textContent: "" };
+  const feedback = createRenderFeedback(element);
+  const quick = feedback.start("Página rápida");
+  t.mock.timers.tick(100);
+  feedback.finish(quick);
+  t.mock.timers.tick(100);
+  assert.equal(element.hidden, true);
+
+  const first = feedback.start("Página anterior");
+  t.mock.timers.tick(150);
+  assert.equal(element.textContent, "Página anterior");
+  const next = feedback.start("Página atual");
+  feedback.finish(first);
+  assert.equal(element.hidden, true);
+  t.mock.timers.tick(150);
+  assert.deepEqual(element, { hidden: false, textContent: "Página atual" });
+  feedback.finish(next);
+  assert.deepEqual(element, { hidden: true, textContent: "" });
 });

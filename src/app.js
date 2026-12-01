@@ -17,6 +17,7 @@ import { anchoredScroll, clampZoom, connectViewport, viewScale } from "./viewpor
 import { queryTerm, searchDocument } from "./text-search.js";
 import { outlineList, outlinePage, pageLabel } from "./document-navigation.js";
 import { createRenderSlot, rasterScale, releaseCanvas } from "./render-jobs.js";
+import { createRenderFeedback } from "./render-feedback.js";
 import { createPagePairs } from "./page-pairs.js";
 import { linkedViewportPose, linkedViewportScale } from "./linked-viewports.js";
 import { identifyComparedPdf } from "./comparison-evidence.js";
@@ -161,6 +162,8 @@ function revealInCompact(view, focus) {
 }
 const pageRender = createRenderSlot();
 const comparisonRender = createRenderSlot();
+const pageFeedback = createRenderFeedback($("page-render-status"));
+const comparisonFeedback = createRenderFeedback($("comparison-render-status"));
 const references = connectReferencePanel({
   currentPage: () => pageNo,
   pageCount: () => doc.numPages,
@@ -562,6 +565,7 @@ async function show(n) {
   $("next").disabled = number >= source.numPages;
   syncComparisonPage();
 
+  const feedback = pageFeedback.start("Renderizando página " + number + "…");
   let canvas;
   try {
     const page = await source.getPage(number);
@@ -627,6 +631,7 @@ async function show(n) {
   } catch (error) {
     if (job.active) message("Falha ao exibir página: " + error.message);
   } finally {
+    pageFeedback.finish(feedback);
     if (canvas && !canvas.isConnected) releaseCanvas(canvas);
   }
 }
@@ -1731,9 +1736,11 @@ async function drawComparison(n, { force = false, viewSource = "base" } = {}) {
   otherScroll.hidden = n === null;
   updateComparisonControls();
   if (n === null) {
+    comparisonFeedback.clear();
     releaseCanvas($("otherCanvas"));
     return;
   }
+  const feedback = comparisonFeedback.start("Renderizando página comparada " + n + "…");
   let canvas;
   try {
     const page = await source.getPage(n);
@@ -1776,6 +1783,7 @@ async function drawComparison(n, { force = false, viewSource = "base" } = {}) {
       message("Falha ao exibir a comparação: " + error.message);
     }
   } finally {
+    comparisonFeedback.finish(feedback);
     if (canvas && !canvas.isConnected) releaseCanvas(canvas);
   }
 }
@@ -1792,6 +1800,7 @@ async function closeComparison() {
   $("comparison-link").checked = false;
   $("pair-list").replaceChildren();
   comparisonRender.cancel();
+  comparisonFeedback.clear();
   releaseCanvas($("otherCanvas"));
   $("comparison").hidden = true;
   layout.setComparison(false);

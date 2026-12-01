@@ -239,3 +239,41 @@ test("PDF filtrado preserva os rótulos das folhas físicas 3 e 12 na nova ordem
   assert.equal((await source.getPageLabels())[2], "PL-3");
   assert.equal(source.numPages, 12);
 });
+
+test("usa um raster por sequência A4 e recorta diretamente folhas grandes ou sem cache", async (t) => {
+  t.mock.method(globalThis, "fetch", async (path) => new Response(await readFile(new URL(
+    "../node_modules/pdfjs-dist/standard_fonts/" + String(path).split("/").at(-1), import.meta.url,
+  ))));
+  globalThis.document = { createElement: () => createCanvas(1, 1) };
+  globalThis.window = { PDFLib };
+  t.after(() => { delete globalThis.document; delete globalThis.window; });
+
+  const calls = [];
+  let fullA4 = 0;
+  const source = { async getPage(number) {
+    const [width, height] = number === 1 ? [595, 842] : [3370, 2384];
+    return {
+      getViewport: ({ scale }) => ({ width: width * scale, height: height * scale }),
+      render: ({ canvasContext, viewport }) => {
+        const full = canvasContext.canvas.width === viewport.width && canvasContext.canvas.height === viewport.height;
+        calls.push([number, full ? "folha" : "recorte"]);
+        if (full && number === 1 && ++fullA4 === 2)
+          return { promise: Promise.reject(Error("Falha no raster integral")) };
+        canvasContext.fillStyle = "#f8f8f8";
+        canvasContext.fillRect(0, 0, canvasContext.canvas.width, canvasContext.canvas.height);
+        return { promise: Promise.resolve() };
+      },
+    };
+  } };
+  const sequence = [1, 1, 2, 2, 1, 1];
+  const review = {
+    name: "Folhas.pdf",
+    findings: sequence.map((page, i) => ({ id: i + 1, page, status: "Aberto", author: "", comment: "", reply: "" })),
+    marks: sequence.map((page, i) => ({ id: i + 1, findingId: i + 1, kind: "Nota", page, points: [[.2 + i / 10, .3]] })),
+  };
+  const report = await exports.report(source, review);
+  assert.deepEqual(calls, [[1, "folha"], [2, "recorte"], [2, "recorte"], [1, "folha"], [1, "recorte"], [1, "recorte"]]);
+  const pages = await inspectPages(t, await report.arrayBuffer());
+  assert.match(contents(pages), /R-01.*R-06/u);
+  assert.doesNotMatch(contents(pages), /Recorte indisponível/u);
+});
