@@ -2,11 +2,11 @@ export function snapshotReview({ findings, marks }) {
   return structuredClone({ findings, marks });
 }
 
-export function createReviewHistory(limit = 50) {
+export function createReviewHistory(limit = 50, { recovered = false } = {}) {
   const past = [];
   const future = [];
   let current = {};
-  let saved = current;
+  let saved = recovered ? {} : current;
 
   function restore(review, source, destination) {
     const previous = source.pop();

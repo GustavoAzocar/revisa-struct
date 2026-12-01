@@ -361,6 +361,48 @@
         </div>
       </form>
     </dialog>
+    <dialog id="export-dialog" aria-labelledby="export-dialog-title">
+      <form>
+        <h2 id="export-dialog-title">Exportar devolutiva</h2>
+        <label>Escopo
+          <select id="export-mode">
+            <option value="all">Revisão integral</option>
+            <option value="filtered">Devolutiva filtrada</option>
+          </select>
+        </label>
+        <fieldset id="export-filters" hidden>
+          <legend>Itens da devolutiva</legend>
+          <label>Situação
+            <select id="export-status"><option value="">Todas</option></select>
+          </label>
+          <label>Páginas físicas da origem
+            <input type="text" id="export-pages" placeholder="Ex. 2, 5-8" />
+          </label>
+          <label class="export-check">
+            <input id="export-specific" type="checkbox" /> Restringir a apontamentos selecionados
+          </label>
+          <div id="export-findings" aria-label="Apontamentos para exportar" hidden></div>
+        </fieldset>
+        <label class="export-check"><input id="export-free" type="checkbox" /> Incluir marcas livres</label>
+        <p id="export-pages-policy"></p>
+        <p id="export-summary" role="status"></p>
+        <div class="finding-mark-actions">
+          <button id="confirm-export" class="primary" type="submit">Exportar</button>
+          <button id="cancel-export" type="button">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="draft-recovery" aria-labelledby="draft-recovery-title">
+      <form method="dialog">
+        <h2 id="draft-recovery-title">Recuperar rascunho local</h2>
+        <p id="draft-recovery-description"></p>
+        <div class="finding-mark-actions">
+          <button id="draft-restore" class="primary" value="restore">Restaurar</button>
+          <button id="draft-discard" value="discard">Descartar rascunho</button>
+          <button id="draft-cancel" value="cancel">Cancelar abertura</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="tool-library" aria-labelledby="library-title">
       <div class="library-heading">
         <h2 id="library-title">Biblioteca de ferramentas</h2>
@@ -451,6 +493,7 @@
         <button value="merge" class="primary">Combinar e unir</button>
       </form>
     </dialog>
+    <p id="draft-status" role="status" hidden></p>
     <footer id="message" role="status">
       PDF e revisão ficam no seu dispositivo.
     </footer>
