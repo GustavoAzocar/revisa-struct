@@ -89,3 +89,17 @@ Use Node 22.13+ e npm. Execute `npm ci`, `npm run check` e `npm run build`. Para
 Instale o Poppler com `pdftoppm` e `pdftotext` no PATH (pacote `poppler-utils` no Ubuntu). Depois de `npm ci`, execute `npm run check:export`. A mesma checagem roda no GitHub Actions.
 
 O teste gera um PDF com folhas A1 e A4, recortes deslocados e rotações de 0°, 90°, 180° e 270°. Compara a ponta visível de cada seta com o alvo do PDF original. O limite é de 4 px a 72 dpi efetivos (cerca de 1,41 mm), incluindo a espessura da ponta e a rasterização. Em páginas com `UserUnit`, a escala efetiva é calculada com a largura rasterizada e a dimensão física da folha. O teste também compara o texto extraído e confirma que os bytes de origem permanecem idênticos.
+
+## Aceitação pelo navegador
+
+Com o Poppler no PATH e as dependências instaladas por `npm ci`, execute:
+
+```sh
+npx playwright install chromium --only-shell
+npm run build
+npm run check:e2e
+```
+
+O cenário gera uma prancha e uma memória de cálculo sintéticas. Sessões independentes fazem os papéis de Ana e Bruno, trocam o `.revisa`, registram a conferência da R01 e geram as duas saídas PDF. O Poppler confere o texto e a posição da marca gráfica na saída fora do aplicativo. Não é necessária conta, servidor remoto ou massa de teste real.
+
+A aceitação roda nos pull requests e na `master`. Se falhar, baixe o artefato `revisastruct-aceitacao` no GitHub Actions e abra o `trace.zip` com `npx playwright show-trace caminho/trace.zip`. As etapas têm nomes do fluxo de trabalho. A pasta `test-results/` também guarda os arquivos gerados antes da falha.
