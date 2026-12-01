@@ -15,6 +15,7 @@
     "check": "node --test tests/*.test.mjs",
     "check:export": "node --test tests/export-geometry.integration.mjs",
     "check:e2e": "playwright test",
+    "bench:pdf": "node scripts/bench-pdf.mjs",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "prebuild": "node scripts/assets.mjs",

@@ -103,3 +103,7 @@ npm run check:e2e
 O cenário gera uma prancha e uma memória de cálculo sintéticas. Sessões independentes fazem os papéis de Ana e Bruno, trocam o `.revisa`, registram a conferência da R01 e geram as duas saídas PDF. O Poppler confere o texto e a posição da marca gráfica na saída fora do aplicativo. Não é necessária conta, servidor remoto ou massa de teste real.
 
 A aceitação roda nos pull requests e na `master`. Se falhar, baixe o artefato `revisastruct-aceitacao` no GitHub Actions e abra o `trace.zip` com `npx playwright show-trace caminho/trace.zip`. As etapas têm nomes do fluxo de trabalho. A pasta `test-results/` também guarda os arquivos gerados antes da falha.
+
+## Homologação de documentos grandes
+
+Em Linux, com Node, Chromium e Poppler instalados como acima, execute `npm run build` e `npm run bench:pdf`. O cenário mede abertura, zoom, troca de página, marcação, busca, salvamento, prévia e exportação em pranchas A1/A0, memória de 180 páginas e revisão densa. O [relatório da #30](docs/benchmarks/pdf-0.3.0.md) registra as cargas, os resultados e a comparação com um orçamento da própria máquina.

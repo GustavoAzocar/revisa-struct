@@ -23,6 +23,50 @@ const png = (c) =>
     ),
   );
 
+function sourceRaster(page, context, scale, x = 0, y = 0) {
+  if (!context) throw Error("Não foi possível criar o recorte.");
+  return page.render({
+    canvasContext: context, viewport: page.getViewport({ scale }),
+    transform: [1, 0, 0, 1, -x * scale, -y * scale],
+  }).promise;
+}
+
+function reportBackground() {
+  let activePage, layer, attempted;
+  function reset() {
+    releaseCanvas(layer);
+    activePage = layer = attempted = undefined;
+  }
+  return {
+    reset,
+    async draw(context, sheet, page, number, base, scale, left, top, reuse) {
+      if (activePage !== number) {
+        reset();
+        activePage = number;
+      }
+      // Um raster de até 5 MP preserva a escala de 3x em folhas como A4.
+      // Em folhas grandes ou recortes sem vizinho consecutivo, renderize só a região.
+      if (scale === 3 && context && (layer || (reuse && Math.ceil(base.width * 3) * Math.ceil(base.height * 3) <= 5_000_000))) {
+        if (!attempted) {
+          attempted = true;
+          const candidate = canvas(base.width * 3, base.height * 3);
+          try {
+            await sourceRaster(page, candidate.getContext("2d"), 3);
+            layer = candidate;
+          } catch {
+            releaseCanvas(candidate);
+          }
+        }
+        if (layer) {
+          context.drawImage(layer, left * 3, top * 3, sheet.width, sheet.height, 0, 0, sheet.width, sheet.height);
+          return;
+        }
+      }
+      await sourceRaster(page, context, scale, left, top);
+    },
+  };
+}
+
 function groupMarks(marks, key) {
   const groups = new Map();
   for (const mark of marks) {
@@ -44,8 +88,18 @@ async function appendReport(out, source, review, includeFree) {
     if (!free.length) return;
   }
 
+  const byFinding = groupMarks(review.marks, "findingId");
+  const planned = review.findings.map((finding) => {
+    const marks = byFinding.get(finding.id) ?? [];
+    return { finding, marks, pages: groupMarks(marks, "page") };
+  });
+  const loosePages = groupMarks(free, "page");
+  const order = [...planned.flatMap(({ pages }) => [...pages.keys()]), ...loosePages.keys()];
+  let at = 0;
+  const background = reportBackground();
   const measurement = canvas(1, 1).getContext("2d");
   async function crop(pageNumber, marks) {
+    const next = order[++at];
     const unavailable = () => paragraph("Recorte indisponível na página " + pageNumber + ".");
     let page, base;
     try {
@@ -64,11 +118,7 @@ async function appendReport(out, source, review, includeFree) {
       const context = sheet.getContext("2d");
       try {
         try {
-          const viewport = page.getViewport({ scale });
-          if (!context) throw Error("Não foi possível criar o recorte.");
-          await page.render({
-            canvasContext: context, viewport, transform: [1, 0, 0, 1, -left * scale, -top * scale],
-          }).promise;
+          await background.draw(context, sheet, page, pageNumber, base, scale, left, top, next === pageNumber);
         } catch {
           await unavailable();
           continue;
@@ -85,45 +135,46 @@ async function appendReport(out, source, review, includeFree) {
     }
   }
 
-  const byFinding = groupMarks(review.marks, "findingId");
-  for (const finding of review.findings) {
-    const marks = byFinding.get(finding.id) ?? [];
-    writer.reserve(marks.length ? 195 : 60);
-    const heading = [ref(finding.id), "Página " + finding.page];
-    if (marks.length === 1) heading.push(marks[0].kind);
-    await paragraph([...heading, finding.status].join("  ·  "), true);
-    if (!marks.length) await paragraph("Sem marca gráfica neste apontamento.");
-    const byPage = groupMarks(marks, "page");
-    for (const [page, pageMarks] of byPage) {
-      await crop(page, pageMarks);
-      for (const mark of pageMarks) {
-        if (mark.textAnchor) await paragraph("Trecho citado · " + mark.textAnchor.quote);
+  try {
+    for (const { finding, marks, pages } of planned) {
+      writer.reserve(marks.length ? 195 : 60);
+      const heading = [ref(finding.id), "Página " + finding.page];
+      if (marks.length === 1) heading.push(marks[0].kind);
+      await paragraph([...heading, finding.status].join("  ·  "), true);
+      if (!marks.length) await paragraph("Sem marca gráfica neste apontamento.");
+      for (const [page, pageMarks] of pages) {
+        await crop(page, pageMarks);
+        for (const mark of pageMarks) {
+          if (mark.textAnchor) await paragraph("Trecho citado · " + mark.textAnchor.quote);
+        }
       }
-    }
-    await paragraph("Autor original: " + describeAttribution(finding.author, finding.createdAt));
-    if (finding.comment) await paragraph(finding.comment);
-    for (const entry of findingConversation(finding)) {
-      const attribution = describeAttribution(entry.author, entry.at);
-      const origin = entry.sourceFindingId ? " · " + ref(entry.sourceFindingId) : "";
-      if (entry.field === "reply") {
-        await paragraph("Resposta: " + entry.value);
-        await paragraph("Autoria da resposta: " + attribution + origin);
-      } else {
-        await paragraph("Situação · " + entry.previous + " → " + entry.value + " · " + attribution + origin);
-        if (entry.reason) await paragraph("Justificativa · " + entry.reason);
+      await paragraph("Autor original: " + describeAttribution(finding.author, finding.createdAt));
+      if (finding.comment) await paragraph(finding.comment);
+      for (const entry of findingConversation(finding)) {
+        const attribution = describeAttribution(entry.author, entry.at);
+        const origin = entry.sourceFindingId ? " · " + ref(entry.sourceFindingId) : "";
+        if (entry.field === "reply") {
+          await paragraph("Resposta: " + entry.value);
+          await paragraph("Autoria da resposta: " + attribution + origin);
+        } else {
+          await paragraph("Situação · " + entry.previous + " → " + entry.value + " · " + attribution + origin);
+          if (entry.reason) await paragraph("Justificativa · " + entry.reason);
+        }
       }
+      if (finding.references?.length) {
+        writer.reserve(42);
+        await paragraph("Referências no PDF", true);
+        for (const reference of finding.references) await paragraph(describeReference(reference));
+      }
+      writer.space(15);
     }
-    if (finding.references?.length) {
-      writer.reserve(42);
-      await paragraph("Referências no PDF", true);
-      for (const reference of finding.references) await paragraph(describeReference(reference));
+    if (free.length) {
+      writer.reserve(76);
+      await paragraph("Marcas livres", true);
+      for (const [page, marks] of loosePages) await crop(page, marks);
     }
-    writer.space(15);
-  }
-  if (free.length) {
-    writer.reserve(76);
-    await paragraph("Marcas livres", true);
-    for (const [page, marks] of groupMarks(free, "page")) await crop(page, marks);
+  } finally {
+    background.reset();
   }
 }
 
@@ -155,16 +206,20 @@ export async function annotated(bytes, source, review, { pages, includeFree = fa
     const scale = Math.min(3, 3000 / Math.max(v.width, v.height));
     const layer = canvas(v.width * scale, v.height * scale),
       ctx = layer.getContext("2d");
-    for (const mark of marks) paint(ctx, mark, layer.width, layer.height);
-    const img = await out.embedPng(await png(layer)),
-      [x, y] = v.convertToPdfPoint(0, v.height);
-    out.getPage(position).drawImage(img, {
-      x,
-      y,
-      width: v.width / page.userUnit,
-      height: v.height / page.userUnit,
-      rotate: window.PDFLib.degrees(page.rotate),
-    });
+    try {
+      for (const mark of marks) paint(ctx, mark, layer.width, layer.height);
+      const img = await out.embedPng(await png(layer)),
+        [x, y] = v.convertToPdfPoint(0, v.height);
+      out.getPage(position).drawImage(img, {
+        x,
+        y,
+        width: v.width / page.userUnit,
+        height: v.height / page.userUnit,
+        rotate: window.PDFLib.degrees(page.rotate),
+      });
+    } finally {
+      releaseCanvas(layer);
+    }
   }
   if (review.findings.length || (includeFree && review.marks.some(({ findingId }) => findingId === null)))
     await appendReport(out, source, review, includeFree);
