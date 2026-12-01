@@ -116,7 +116,7 @@ export function appendMarks(
   return finding;
 }
 
-function validateReview(review) {
+export function validateReview(review) {
   if (
     typeof review?.name !== "string" ||
     !Array.isArray(review.findings) ||
@@ -387,11 +387,12 @@ function traceMark(ctx, mark, points, unit, width, height) {
 }
 
 // Points are fractions of the displayed, rotated crop box.
-function markLayout(ctx, mark, width, height) {
+function markLayout(ctx, mark, width, height, showLabel = true) {
   const points = mark.points.map(([x, y]) => [x * width, y * height]);
   const textUnit = Math.min(width, height) / 680;
   const unit = Math.max(0.65, textUnit);
-  if (mark.findingId === null && mark.kind !== "Nota") return { points, unit, textUnit };
+  if (!showLabel || (mark.findingId === null && mark.kind !== "Nota"))
+    return { points, unit, textUnit };
   const isCallout = mark.kind === "Chamada";
   const [x, y] = isCallout ? points[1] : points[0];
   ctx.font = "bold " + 11 * unit + "px sans-serif";
@@ -410,16 +411,47 @@ function markLayout(ctx, mark, width, height) {
   return { points, unit, textUnit, label };
 }
 
-export function paint(ctx, mark, width, height) {
+export function paintedMarkBounds(ctx, mark, width, height) {
+  ctx.save();
+  const { points, unit, label } = markLayout(ctx, mark, width, height);
+  ctx.restore();
+  const style = mark.style ?? defaultStyle(mark.kind);
+  const geometry = mark.textAnchor
+    ? mark.textAnchor.rects.flatMap(([x, y, right, bottom]) =>
+        [[x * width, y * height], [right * width, bottom * height]])
+    : points;
+  let left = width, top = height, right = 0, bottom = 0;
+  for (const [x, y] of geometry) {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  }
+  const arrow = mark.kind === "Seta" || mark.kind === "Chamada";
+  const padding = unit * (style.width / 2 + (arrow ? 12 : mark.kind === "Nuvem" ? 6 : 0));
+  return {
+    left: Math.min(left - padding, label?.x ?? left),
+    top: Math.min(top - padding, label?.y ?? top),
+    right: Math.max(right + padding, label ? label.x + label.width : right),
+    bottom: Math.max(bottom + padding, label ? label.y + label.height : bottom),
+  };
+}
+
+export function paint(ctx, mark, width, height, { showLabel = true } = {}) {
   const style = mark.style ?? defaultStyle(mark.kind);
   ctx.save();
-  const { points, unit, textUnit, label } = markLayout(ctx, mark, width, height);
+  const { points, unit, textUnit, label } = markLayout(ctx, mark, width, height, showLabel);
   ctx.strokeStyle = ctx.fillStyle = style.color;
   ctx.globalAlpha = style.opacity;
   ctx.lineWidth = style.width * unit;
   ctx.lineJoin = ctx.lineCap = "round";
   if (mark.kind === "Chamada") {
     paintCallout(ctx, points, mark.text, unit, textUnit, label);
+  } else if (mark.kind === "Nota" && !showLabel) {
+    const [x, y] = points[0];
+    ctx.beginPath();
+    ctx.arc(x, y, 2.5 * unit, 0, 2 * Math.PI);
+    ctx.fill();
   } else {
     traceMark(ctx, mark, points, unit, width, height);
     if (mark.kind === "Destaque") ctx.fill();

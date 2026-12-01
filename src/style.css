@@ -896,3 +896,38 @@ body.busy main {
     flex: 1 1 100%;
   }
 }
+
+#draft-status {
+  margin: 0;
+  padding: 5px 16px;
+  color: #524b42;
+  background: #fbf3e8;
+  font-size: .85rem;
+}
+
+#export-dialog {
+  width: min(530px, calc(100% - 36px));
+}
+#export-dialog label {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+#export-dialog .export-check,
+#export-findings label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+#export-filters {
+  min-inline-size: 0;
+  border: 1px solid #d9d2c7;
+  border-radius: 6px;
+}
+#export-findings {
+  overflow: auto;
+  max-height: 180px;
+}
+#export-summary {
+  font-weight: 650;
+}

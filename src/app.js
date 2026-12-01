@@ -7,6 +7,7 @@ import {
   paint,
   hitMark,
   createReview,
+  validateReview,
   appendMarks,
   defaultStyle,
   validStyle,
@@ -35,7 +36,9 @@ import { createCalloutBox } from "./callout.js";
 import { createReviewHistory, snapshotReview } from "./review-history.js";
 import { selectedTextGeometry, textRange } from "./text-anchor.js";
 import { choose, deliver } from "./io.js";
+import { createDraftTracker, draftKey, getDraftStore } from "./drafts.js";
 import { annotated, report } from "./export.js";
+import { connectExportDialog } from "./export-dialog.js";
 import { placeModel } from "./library.js";
 import { connectLibrary } from "./library-panel.js";
 import {
@@ -50,6 +53,16 @@ const pdfjs = await import(/* @vite-ignore */ pdfModule);
 pdfjs.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
 const $ = (id) => document.getElementById(id);
 const message = (s) => ($("message").textContent = s);
+function draftStatus(text) {
+  $("draft-status").textContent = text;
+  $("draft-status").hidden = !text;
+}
+const draftStore = getDraftStore();
+const drafts = createDraftTracker(draftStore, draftStatus);
+const chooseExport = connectExportDialog($("export-dialog"));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) drafts.checkpoint();
+});
 const thumbnails = createThumbnails($("thumbnail-list"), (page) => show(page));
 let navigation = null, pageLabels, outlineRequest = 0;
 
@@ -243,6 +256,8 @@ async function run(fn) {
 }
 function changed() {
   $("name").textContent = review.name + (history.dirty ? " •" : "");
+  if (history.dirty) drafts.schedule(() => review);
+  else drafts.clear();
 }
 function remember(state = snapshotReview(review)) {
   history.record(state);
@@ -606,6 +621,27 @@ async function show(n) {
     if (canvas && !canvas.isConnected) releaseCanvas(canvas);
   }
 }
+function reviewPageError(data, pages) {
+  const outsidePdf = ({ page }) => page > pages;
+  if (data.findings.some(({ references }) => references?.some(outsidePdf)))
+    return "A revisão contém uma referência para uma página que não existe no PDF.";
+  if (data.findings.some(outsidePdf) || data.marks.some(outsidePdf))
+    return "A revisão indica uma página que não existe no PDF.";
+  return "";
+}
+
+function chooseDraft(record) {
+  const dialog = $("draft-recovery");
+  const checkpoint = new Date(record.updatedAt).toLocaleString("pt-BR");
+  $("draft-recovery-description").textContent = record.review.name +
+    " · último checkpoint em " + checkpoint + ".";
+  dialog.returnValue = "cancel";
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
+    dialog.showModal();
+  });
+}
+
 async function load(input) {
   const pendingReply = hasUnsentReply();
   if (
@@ -627,18 +663,42 @@ async function load(input) {
     standardFontDataUrl: "/vendor/pdfjs/standard_fonts/",
     wasmUrl: "/vendor/pdfjs/wasm/",
   }).promise;
-  const outsidePdf = ({ page }) => page > next.numPages;
-  const invalidReference = data.review.findings.some(({ references }) => references?.some(outsidePdf));
-  if (
-    invalidReference ||
-    data.review.findings.some(outsidePdf) ||
-    data.review.marks.some(outsidePdf)
-  ) {
+  const invalidPage = reviewPageError(data.review, next.numPages);
+  if (invalidPage) {
     await next.destroy();
-    throw Error(invalidReference
-      ? "A revisão contém uma referência para uma página que não existe no PDF."
-      : "A revisão indica uma página que não existe no PDF.");
+    throw Error(invalidPage);
   }
+  let key, record, recovered, draftError;
+  try {
+    key = await draftKey(input.bytes, saved, draftStore.fingerprint);
+    record = key !== drafts.key ? await drafts.read(key) : null;
+    if (record) {
+      validateReview(record.review);
+      if (record.version !== 1 || typeof record.stamp !== "string" ||
+          !Number.isFinite(Date.parse(record.updatedAt)) || reviewPageError(record.review, next.numPages))
+        throw Error("Rascunho incompatível.");
+    }
+  } catch {
+    record = null;
+    draftError = "Rascunho local indisponível para este arquivo.";
+  }
+  if (record) {
+    const action = await chooseDraft(record);
+    if (action === "restore") {
+      data.review = record.review;
+      recovered = record;
+    } else if (action === "discard") {
+      if ((await drafts.discard(key, record.stamp)) === false)
+        draftError = "Não foi possível remover o rascunho local.";
+    } else {
+      await next.destroy();
+      return;
+    }
+  }
+  if ((await drafts.clear()) === false)
+    draftError = "Não foi possível remover o rascunho do documento anterior.";
+  drafts.open(key, recovered?.stamp);
+  draftStatus(draftError ?? (recovered ? "Rascunho local recuperado." : ""));
   clearSearch("Digite o texto a localizar.");
   $("query").value = "";
   const closingComparison = closeComparison();
@@ -655,7 +715,7 @@ async function load(input) {
   bytes = data.pdf;
   review = data.review;
   sourcePath = saved ? null : input.path;
-  history = createReviewHistory();
+  history = createReviewHistory(50, { recovered: Boolean(recovered) });
   replyDrafts.clear();
   findingFocus = null;
   cancelPointer();
@@ -664,7 +724,7 @@ async function load(input) {
   $("mark-target").value = "new";
   setTool("Ler");
   layout.select("document");
-  $("name").textContent = review.name;
+  $("name").textContent = review.name + (history.dirty ? " •" : "");
   $("total").textContent = "/ " + doc.numPages;
   $("page").max = doc.numPages;
   $("welcome").hidden = true;
@@ -1321,32 +1381,46 @@ $("redo").onclick = () => applyHistory("redo");
 const stem = () => review.name.replace(/\.pdf$/i, "");
 $("save").onclick = () =>
   run(async () => {
-    if (await deliver(pack(bytes, review), stem() + ".revisa", sourcePath)) {
-      history.markSaved();
-      changed();
-      message("Revisão salva com o PDF original e os apontamentos.");
+    const file = pack(bytes, review);
+    if (!(await deliver(file, stem() + ".revisa", sourcePath))) {
+      message("Gravação cancelada.");
+      return;
     }
+    history.markSaved();
+    const cleared = await drafts.clear();
+    let key;
+    try {
+      key = await draftKey(new Uint8Array(await file.arrayBuffer()), true, draftStore.fingerprint);
+    } catch {
+      draftStatus("Rascunho local indisponível para este arquivo.");
+    }
+    drafts.open(key);
+    if (cleared && key) draftStatus("");
+    $("name").textContent = review.name;
+    message("Revisão salva com o PDF original e os apontamentos.");
   });
-$("export").onclick = () =>
-  run(async () => {
-    message("Preparando PDF com marcações e relatório…");
-    if (
-      await deliver(
-        await annotated(bytes, doc, review),
-        stem() + "-comentado.pdf",
-        sourcePath,
-      )
-    )
-      message("PDF comentado exportado.");
+function exportPdf(format) {
+  return run(async () => {
+    const selection = await chooseExport(review, doc.numPages, format);
+    if (!selection) {
+      message("Exportação cancelada.");
+      return;
+    }
+    const commented = format === "annotated";
+    const filtered = selection.mode === "filtered";
+    message(commented ? "Preparando PDF com marcações e relatório…" : "Preparando relatório avulso…");
+    const options = { pages: filtered ? selection.pages : undefined, includeFree: selection.includeFree };
+    const file = commented
+      ? await annotated(bytes, doc, selection.review, options)
+      : await report(doc, selection.review, options);
+    const name = stem() + (commented ? "-comentado" : "-relatorio") + (filtered ? "-filtrado" : "") + ".pdf";
+    if (await deliver(file, name, sourcePath))
+      message(commented ? "PDF comentado exportado." : "Relatório avulso exportado.");
     else message("Exportação cancelada.");
   });
-$("export-report").onclick = () =>
-  run(async () => {
-    message("Preparando relatório avulso…");
-    if (await deliver(await report(doc, review), stem() + "-relatorio.pdf", sourcePath))
-      message("Relatório avulso exportado.");
-    else message("Exportação cancelada.");
-  });
+}
+$("export").onclick = () => exportPdf("annotated");
+$("export-report").onclick = () => exportPdf("report");
 window.addEventListener("beforeunload", (e) => {
   const pendingText = editingField &&
     editingField.element.value !== editingField.record[editingField.key];

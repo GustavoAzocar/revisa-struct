@@ -157,11 +157,12 @@ test("relatório conserva texto pesquisável, comentário paginado e recorte nas
   const images = crops.flatMap(({ fnArray, argsArray }) =>
     argsArray.filter((_, i) => fnArray[i] === OPS.paintImageXObject),
   );
-  assert.equal(images.length, 4, "dois recortes do grupo, um recorte parcial e uma linha rasterizada");
-  assert.ok(images.slice(0, 2).every(([, width]) => width < 420),
-    "marcas distantes no grupo ficam em recortes individuais");
-  assert.ok(images[2][1] < 1500, "a marca individual que abrange a folha recebe recorte parcial");
-  assert.match(contents(reportPages), /Recorte parcial da marca na página 1/u);
+  assert.equal(images.length, 6, "dois recortes do grupo, visão geral, dois detalhes e uma linha rasterizada");
+  const [first, second, overview, start, end] = images;
+  assert.ok([first, second, start, end].every(([, width]) => width < overview[1]),
+    "marcas distantes e extremos da marca extensa ficam em recortes de menor área");
+  assert.match(contents(reportPages), /Visão geral da página 1 · 1\/3/u);
+  assert.match(contents(reportPages), /Recorte da página 1 · 2\/3.*Recorte da página 1 · 3\/3/u);
   assert.doesNotMatch(contents(reportPages), /Marca gráfica fora da fonte/);
   for (const { page, items } of reportPages) {
     for (const { transform: [, , , , x, y], width, height } of items) {
@@ -186,4 +187,30 @@ test("relatório avulso sem apontamentos explica o estado vazio", async (t) => {
   const commented = await exports.annotated(await testPdf(), undefined, review);
   const originalPages = await inspectPages(t, await commented.arrayBuffer());
   assert.equal(contents(originalPages), "ORIGINAL 1 ORIGINAL 2");
+});
+
+test("PDF filtrado preserva os rótulos das folhas físicas 3 e 12 na nova ordem", async (t) => {
+  globalThis.window = { PDFLib };
+  t.after(() => delete globalThis.window);
+  const original = await PDFLib.PDFDocument.create();
+  for (let number = 1; number <= 12; number++) {
+    original.addPage().drawText("FOLHA " + number, { x: 32, y: 420 });
+  }
+  original.catalog.set(PDFLib.PDFName.of("PageLabels"), original.context.obj({
+    Nums: [
+      0, { S: PDFLib.PDFName.of("D"), P: PDFLib.PDFHexString.fromText("PL-") },
+      11, { P: PDFLib.PDFHexString.fromText("Prancha 12 · revisão") },
+    ],
+  }));
+  const bytes = await original.save();
+  const source = await loadPdf(t, bytes);
+  const review = { name: "Pranchas.pdf", findings: [], marks: [] };
+  const output = await exports.annotated(bytes, source, review, { pages: [3, 12] });
+  const outputBytes = new Uint8Array(await output.arrayBuffer());
+  const pdf = await loadPdf(t, outputBytes);
+  assert.deepEqual(await pdf.getPageLabels(), ["PL-3", "Prancha 12 · revisão"]);
+  const pages = await inspectPages(t, outputBytes);
+  assert.equal(contents(pages), "FOLHA 3 FOLHA 12");
+  assert.equal((await source.getPageLabels())[2], "PL-3");
+  assert.equal(source.numPages, 12);
 });
