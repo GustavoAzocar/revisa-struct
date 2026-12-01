@@ -4,6 +4,8 @@ Revisor local de PDFs do OpenStruct para pranchas, memórias de cálculo e outro
 
 Use o [RevisaStruct no navegador](https://revisastruct-openstruct.vercel.app/) ou abra a [página do aplicativo no OpenStruct](https://www.openstruct.com.br/apps/revisastruct) para instalar pelo Launcher ou baixar para Windows e Linux. As [notas da versão 0.3.0](.github/release-notes/v0.3.0.md) explicam as mudanças e a compatibilidade com as revisões anteriores.
 
+Siga os [roteiros de revisão de uma prancha e de uma memória de cálculo](docs/roteiros-de-revisao.md) para praticar a devolutiva completa com PDFs sintéticos.
+
 ## Uso
 
 Abra um PDF, selecione uma ferramenta e marque a página. Registre comentários e respostas sucessivas no painel de apontamentos. Use **Verificar** para marcar o atendimento e **Reabrir** para retomar a pendência. Salve em `.revisa` para transportar o PDF original e continuar editando. Use **Exportar PDF comentado** para compartilhar as pranchas com marcações e o relatório de apontamentos anexo. **Exportar relatório avulso** gera somente o relatório, com os apontamentos e seus recortes. O PDF de origem é preservado.
