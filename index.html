@@ -16,8 +16,8 @@
         >
       </div>
       <nav aria-label="Ações do documento">
-        <button id="open" class="primary">Abrir documento</button
-        ><button id="save" disabled>Salvar revisão</button
+        <button id="open" class="primary" title="Abra um PDF novo ou retome uma revisão .revisa.">Abrir documento</button
+        ><button id="save" title="Gera o arquivo editável .revisa com o PDF de origem." disabled>Salvar revisão</button
         ><button
           id="export"
           title="Inclui as pranchas marcadas e o relatório dos apontamentos."
@@ -30,6 +30,7 @@
         >Exportar relatório avulso</button
         ><button id="open-library">Biblioteca</button>
         <button type="button" id="reviewer-profile" aria-haspopup="dialog" aria-controls="reviewer-dialog">Revisor · não definido</button>
+        <button type="button" id="file-help" aria-haspopup="dialog" aria-controls="file-help-dialog">Ajuda de arquivo</button>
       </nav>
     </header>
     <input hidden type="file" id="file" accept=".pdf,.revisa" />
@@ -409,6 +410,37 @@
         Guarde um estilo ou modelo, ou importe um kit.
       </p>
       <input type="file" hidden id="kit-file" accept=".revisakit,.json" />
+    </dialog>
+    <dialog id="file-help-dialog" aria-labelledby="file-help-title">
+      <h2 id="file-help-title">Arquivos de revisão</h2>
+      <dl>
+        <dt>Abrir documento</dt>
+        <dd>Abra um PDF para começar ou um arquivo .revisa para continuar uma revisão com suas marcas e respostas.</dd>
+        <dt>Salvar revisão</dt>
+        <dd>Guarda o PDF de origem e o trabalho editável em um .revisa. Troque esse arquivo para responder aos apontamentos.</dd>
+        <dt>Exportar PDF comentado</dt>
+        <dd>Gera uma cópia para leitura, com as folhas marcadas e o relatório no final. Busque R-01 no leitor e peça o .revisa se precisar responder.</dd>
+        <dt>Exportar relatório avulso</dt>
+        <dd>Gera só o relatório dos apontamentos e seus recortes, sem as folhas completas da origem.</dd>
+      </dl>
+      <p>Mantenha o original intacto. Para conferir uma correção, abra a revisão editável e use <strong>Comparar com outro PDF</strong> com a nova versão do documento.</p>
+      <h3>Pratique com PDFs sintéticos</h3>
+      <p>Baixe a R00 para marcar e a R01 para conferir. Os arquivos funcionam localmente.</p>
+      <ul class="example-files">
+        <li>
+          <strong>Prancha de ancoragem</strong>
+          <button type="button" aria-label="Baixar prancha de ancoragem R00" data-example="prancha-ancoragem-r00.pdf">R00</button>
+          <button type="button" aria-label="Baixar prancha de ancoragem R01" data-example="prancha-ancoragem-r01.pdf">R01</button>
+        </li>
+        <li>
+          <strong>Memória de cálculo</strong>
+          <button type="button" aria-label="Baixar memória de cálculo R00" data-example="memoria-coeficiente-r00.pdf">R00</button>
+          <button type="button" aria-label="Baixar memória de cálculo R01" data-example="memoria-coeficiente-r01.pdf">R01</button>
+        </li>
+      </ul>
+      <form method="dialog" class="finding-mark-actions">
+        <button type="submit" autofocus>Fechar</button>
+      </form>
     </dialog>
     <dialog id="group-conflict" aria-labelledby="group-conflict-title">
       <h2 id="group-conflict-title"></h2>

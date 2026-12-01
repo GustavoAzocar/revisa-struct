@@ -1,0 +1,182 @@
+%PDF-1.4
+%demo ReportLab Generated PDF document (opensource)
+1 0 obj
+<<
+/F1 2 0 R /F2 3 0 R
+>>
+endobj
+2 0 obj
+<<
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
+>>
+endobj
+3 0 obj
+<<
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
+>>
+endobj
+4 0 obj
+<<
+/Contents 9 0 R /MediaBox [ 0 0 595.2756 841.8898 ] /Parent 8 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+5 0 obj
+<<
+/Contents 10 0 R /MediaBox [ 0 0 595.2756 841.8898 ] /Parent 8 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+6 0 obj
+<<
+/PageMode /UseNone /Pages 8 0 R /Type /Catalog
+>>
+endobj
+7 0 obj
+<<
+/Author (OpenStruct) /CreationDate (D:20000101000000+00'00') /Creator (anonymous) /Keywords () /ModDate (D:20000101000000+00'00') /Producer (ReportLab PDF Library - \(opensource\)) 
+  /Subject (Exemplo sint\351tico e redistribu\355vel para treino no RevisaStruct) /Title (Mem\363ria de c\341lculo - R00) /Trapped /False
+>>
+endobj
+8 0 obj
+<<
+/Count 2 /Kids [ 4 0 R 5 0 R ] /Type /Pages
+>>
+endobj
+9 0 obj
+<<
+/Length 1462
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+1 1 1 rg
+.741176 .788235 .843137 RG
+1 w
+n 32 32 531.2756 777.8898 re B*
+.619608 .152941 .215686 rg
+BT /F2 11 Tf 13.2 TL ET
+BT 1 0 0 1 52 779.8898 Tm (REVISASTRUCT  /  EXEMPLO SINT\311TICO) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F2 26 Tf 31.2 TL ET
+BT 1 0 0 1 52 742.8898 Tm (Mem\363ria de c\341lculo) Tj T* ET
+.278431 .34902 .439216 rg
+BT /F1 12 Tf 14.4 TL ET
+BT 1 0 0 1 52 717.8898 Tm (MC-01  /  R00) Tj T* ET
+.741176 .788235 .843137 RG
+n 52 72 m 543.2756 72 l S
+.278431 .34902 .439216 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 52 50 Tm (Material did\341tico. N\343o usar como especifica\347\343o de projeto.) Tj T* ET
+.278431 .34902 .439216 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 450.2756 50 Tm (P\341gina 1 de 2) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F2 21 Tf 25.2 TL ET
+BT 1 0 0 1 52 654 Tm (1. Hip\363teses e coeficientes) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 52 619 Tm (Neste exemplo, o coeficiente deve coincidir com o) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 52 599 Tm (valor consolidado na Tabela 1.) Tj T* ET
+.929412 .945098 .964706 rg
+.741176 .788235 .843137 RG
+1 w
+n 52 496 491.2756 62 re B*
+.090196 .145098 .223529 rg
+BT /F2 19 Tf 22.8 TL ET
+BT 1 0 0 1 71 520 Tm (Coeficiente de ajuste: 1,20) Tj T* ET
+.278431 .34902 .439216 rg
+BT /F1 12 Tf 14.4 TL ET
+BT 1 0 0 1 52 451 Tm (Os valores s\343o fict\355cios e servem apenas para revis\343o.) Tj T* ET
+ 
+endstream
+endobj
+10 0 obj
+<<
+/Length 1430
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+1 1 1 rg
+.741176 .788235 .843137 RG
+1 w
+n 32 32 531.2756 777.8898 re B*
+.619608 .152941 .215686 rg
+BT /F2 11 Tf 13.2 TL ET
+BT 1 0 0 1 52 779.8898 Tm (REVISASTRUCT  /  EXEMPLO SINT\311TICO) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F2 26 Tf 31.2 TL ET
+BT 1 0 0 1 52 742.8898 Tm (Mem\363ria de c\341lculo) Tj T* ET
+.278431 .34902 .439216 rg
+BT /F1 12 Tf 14.4 TL ET
+BT 1 0 0 1 52 717.8898 Tm (MC-01  /  R00) Tj T* ET
+.741176 .788235 .843137 RG
+n 52 72 m 543.2756 72 l S
+.278431 .34902 .439216 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 52 50 Tm (Material did\341tico. N\343o usar como especifica\347\343o de projeto.) Tj T* ET
+.278431 .34902 .439216 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 450.2756 50 Tm (P\341gina 2 de 2) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F2 21 Tf 25.2 TL ET
+BT 1 0 0 1 52 654 Tm (Tabela 1 - Quadro de valores) Tj T* ET
+.929412 .945098 .964706 rg
+.741176 .788235 .843137 RG
+1 w
+n 52 554 491.2756 44 re B*
+1 1 1 rg
+.741176 .788235 .843137 RG
+1 w
+n 52 510 491.2756 44 re B*
+n 438 510 m 438 598 l S
+.090196 .145098 .223529 rg
+BT /F2 13 Tf 15.6 TL ET
+BT 1 0 0 1 69 571 Tm (Descri\347\343o) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F2 13 Tf 15.6 TL ET
+BT 1 0 0 1 458 571 Tm (Valor) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F1 14 Tf 16.8 TL ET
+BT 1 0 0 1 69 526 Tm (Coeficiente de ajuste) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F2 14 Tf 16.8 TL ET
+BT 1 0 0 1 458 526 Tm (1,25) Tj T* ET
+ 
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000061 00000 n 
+0000000102 00000 n 
+0000000209 00000 n 
+0000000321 00000 n 
+0000000524 00000 n 
+0000000728 00000 n 
+0000000796 00000 n 
+0000001137 00000 n 
+0000001202 00000 n 
+0000002715 00000 n 
+trailer
+<<
+/ID 
+[<b324b810aeb9dac407f3387a60be3ca2><b324b810aeb9dac407f3387a60be3ca2>]
+% ReportLab generated PDF document -- digest (opensource)
+
+/Info 7 0 R
+/Root 6 0 R
+/Size 11
+>>
+startxref
+4197
+%%EOF

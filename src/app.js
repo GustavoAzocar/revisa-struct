@@ -1884,3 +1884,22 @@ $("query").onkeydown = (event) => {
 };
 $("find-prev").onclick = () => jumpToResult(searchIndex - 1);
 $("find-next").onclick = () => jumpToResult(searchIndex + 1);
+
+const fileHelp = $("file-help-dialog");
+$("file-help").onclick = () => {
+  if (!busy) fileHelp.showModal();
+};
+fileHelp.onclose = () => $("file-help").focus({ preventScroll: true });
+for (const button of fileHelp.querySelectorAll("[data-example]")) {
+  button.onclick = () => {
+    fileHelp.close();
+    run(async () => {
+      const name = button.dataset.example;
+      const response = await fetch("/exemplos/" + name);
+      if (!response.ok) throw Error("Não foi possível carregar o PDF de exemplo.");
+      message(await deliver(await response.blob(), name, sourcePath)
+        ? "PDF de exemplo salvo."
+        : "Download do exemplo cancelado.");
+    });
+  };
+}

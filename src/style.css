@@ -615,8 +615,44 @@ body.busy main {
   color: inherit;
 }
 #reviewer-dialog::backdrop,
+#file-help-dialog::backdrop,
 #group-conflict::backdrop {
   background: #28251f75;
+}
+#file-help-dialog {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  overflow: auto;
+  padding: 1rem 1.25rem;
+  border: 1px solid #c9c0b1;
+  border-radius: 10px;
+  background: #fffdf8;
+  color: inherit;
+  line-height: 1.45;
+}
+#file-help-dialog h2 {
+  margin: 0;
+}
+#file-help-dialog dt {
+  margin-top: .5rem;
+  font-weight: 650;
+}
+#file-help-dialog dd {
+  margin: 0;
+}
+.example-files {
+  list-style: none;
+  padding: 0;
+}
+.example-files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  margin-block: .4rem;
+}
+.example-files strong {
+  flex: 1 0 10rem;
 }
 #reviewer-name {
   width: 100%;

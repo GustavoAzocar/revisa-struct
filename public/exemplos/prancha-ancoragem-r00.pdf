@@ -1,0 +1,142 @@
+%PDF-1.4
+%demo ReportLab Generated PDF document (opensource)
+1 0 obj
+<<
+/F1 2 0 R /F2 3 0 R
+>>
+endobj
+2 0 obj
+<<
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
+>>
+endobj
+3 0 obj
+<<
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
+>>
+endobj
+4 0 obj
+<<
+/Contents 8 0 R /MediaBox [ 0 0 1190.551 841.8898 ] /Parent 7 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+5 0 obj
+<<
+/PageMode /UseNone /Pages 7 0 R /Type /Catalog
+>>
+endobj
+6 0 obj
+<<
+/Author (OpenStruct) /CreationDate (D:20000101000000+00'00') /Creator (anonymous) /Keywords () /ModDate (D:20000101000000+00'00') /Producer (ReportLab PDF Library - \(opensource\)) 
+  /Subject (Exemplo sint\351tico e redistribu\355vel para treino no RevisaStruct) /Title (Prancha de ancoragem - R00) /Trapped /False
+>>
+endobj
+7 0 obj
+<<
+/Count 1 /Kids [ 4 0 R ] /Type /Pages
+>>
+endobj
+8 0 obj
+<<
+/Length 1949
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+1 1 1 rg
+.741176 .788235 .843137 RG
+1 w
+n 32 32 1126.551 777.8898 re B*
+.619608 .152941 .215686 rg
+BT /F2 11 Tf 13.2 TL ET
+BT 1 0 0 1 52 779.8898 Tm (REVISASTRUCT  /  EXEMPLO SINT\311TICO) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F2 26 Tf 31.2 TL ET
+BT 1 0 0 1 52 742.8898 Tm (Prancha de ancoragem) Tj T* ET
+.278431 .34902 .439216 rg
+BT /F1 12 Tf 14.4 TL ET
+BT 1 0 0 1 52 717.8898 Tm (E-01  /  CORTE B-B  /  R00) Tj T* ET
+.741176 .788235 .843137 RG
+n 52 72 m 1138.551 72 l S
+.278431 .34902 .439216 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 52 50 Tm (Material did\341tico. N\343o usar como especifica\347\343o de projeto.) Tj T* ET
+.278431 .34902 .439216 rg
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 1045.551 50 Tm (P\341gina 1 de 1) Tj T* ET
+.929412 .945098 .964706 rg
+.741176 .788235 .843137 RG
+1 w
+n 52 265 235 264 re B*
+.278431 .34902 .439216 rg
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 72 503 Tm (CONTEXTO) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F2 18 Tf 21.6 TL ET
+BT 1 0 0 1 72 470 Tm (Apoio A) Tj T* ET
+.278431 .34902 .439216 rg
+BT /F1 13 Tf 15.6 TL ET
+BT 1 0 0 1 72 443 Tm (Detalhe esquem\341tico) Tj T* ET
+.278431 .34902 .439216 rg
+BT /F1 12 Tf 14.4 TL ET
+BT 1 0 0 1 72 298 Tm (\301rea para uma nota livre) Tj T* ET
+.929412 .945098 .964706 rg
+.741176 .788235 .843137 RG
+1 w
+n 450 297 484 145 re B*
+.929412 .945098 .964706 rg
+.741176 .788235 .843137 RG
+1 w
+n 700 235 234 318 re B*
+.090196 .145098 .223529 RG
+1 j
+5 w
+n 472 341 m 860 341 l 860 448 l
+S
+.278431 .34902 .439216 rg
+BT /F2 13 Tf 15.6 TL ET
+BT 1 0 0 1 770 518 Tm (APOIO A) Tj T* ET
+.619608 .152941 .215686 RG
+1.2 w
+n 699 335 m 699 199 l S
+n 860 328 m 860 199 l S
+n 691 207 m 868 207 l S
+n 694 202 m 704 212 l S
+n 855 202 m 865 212 l S
+.619608 .152941 .215686 rg
+BT /F2 19 Tf 22.8 TL ET
+BT 1 0 0 1 624 174 Tm (Cota de ancoragem n\343o informada) Tj T* ET
+.090196 .145098 .223529 rg
+BT /F2 15 Tf 18 TL ET
+BT 1 0 0 1 450 585 Tm (CORTE B-B  /  SEM ESCALA) Tj T* ET
+ 
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000061 00000 n 
+0000000102 00000 n 
+0000000209 00000 n 
+0000000321 00000 n 
+0000000524 00000 n 
+0000000592 00000 n 
+0000000929 00000 n 
+0000000988 00000 n 
+trailer
+<<
+/ID 
+[<2998384cfb0ba31f1f0136844e916a86><2998384cfb0ba31f1f0136844e916a86>]
+% ReportLab generated PDF document -- digest (opensource)
+
+/Info 6 0 R
+/Root 5 0 R
+/Size 9
+>>
+startxref
+2988
+%%EOF
