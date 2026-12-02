@@ -52,14 +52,17 @@ test("rejeita escala indefinida, pontos coincidentes e metadados sem precisão v
   assert.throws(() => nextCalibration([], { ...input, points: [points[0], points[0]] }), /dois pontos distintos/);
 });
 
-test("grava calibrações no REVISA07, preserva o PDF e desfaz do mais recente ao mais antigo", async () => {
+test("grava calibrações e campos personalizados no REVISA07 e preserva o PDF", async () => {
   const review = createReview("Prancha.pdf");
   const history = createReviewHistory();
   const first = nextCalibration([], input);
   const second = nextCalibration([first], { ...input, distance: 25.4 });
   review.measurementCalibrations = [first];
   const measurement = measureDistance(points, first, "cm", 2);
-  appendMarks(review, 1, [{ kind: measurementKind, points, measurement }], "new");
+  const finding = appendMarks(review, 1, [{ kind: measurementKind, points, measurement }], "new");
+  review.lastCustomFieldId = 1;
+  review.customFields = [{ id: 1, type: "choice", label: "Disciplina", visible: true, options: ["Estrutura"] }];
+  finding.fieldValues = { 1: "Estrutura" };
   history.record(snapshotReview(review));
   review.measurementCalibrations.push(second);
   const pdf = Uint8Array.of(37, 80, 68, 70);
