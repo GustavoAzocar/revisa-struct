@@ -177,6 +177,23 @@ h2 {
 .toolbar input {
   width: 64px;
 }
+.measurement-options [aria-pressed="true"] {
+  background: #175a69;
+  color: white;
+}
+#measurement-status {
+  color: #524b42;
+  font-size: .84rem;
+}
+#measurement-preview {
+  flex: 0 0 18ch;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #175a69;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(210px, 275px);
@@ -671,6 +688,7 @@ body.busy main {
   margin-top: 8px;
 }
 #reviewer-dialog,
+#calibration-dialog,
 #group-conflict {
   max-width: min(550px, calc(100% - 32px));
   border: 1px solid #c9c0b1;
@@ -733,6 +751,7 @@ body.busy main {
   margin-top: 12px;
 }
 #reviewer-dialog::backdrop,
+#calibration-dialog::backdrop,
 #file-help-dialog::backdrop,
 #group-conflict::backdrop {
   background: #28251f75;
@@ -1077,10 +1096,12 @@ body.busy main {
   font-size: .85rem;
 }
 
-#export-dialog {
+#export-dialog,
+#calibration-dialog {
   width: min(530px, calc(100% - 36px));
 }
-#export-dialog label {
+#export-dialog label,
+#calibration-dialog label {
   display: grid;
   gap: 4px;
   margin: 8px 0;

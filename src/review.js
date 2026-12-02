@@ -1,5 +1,6 @@
 import { validTextAnchor } from "./text-anchor.js";
 import { wrapCalloutText } from "./callout.js";
+import { formatMeasurement, measurementKind, validCalibrations, validMeasuredMark } from "./measurement.js";
 import { validReference } from "./finding-references.js";
 import { validAttribution, validConversationReply, validIntervention, validUtcDate } from "./authorship.js";
 import { customFieldDefinitions, validCustomFieldValues } from "./custom-fields.js";
@@ -12,6 +13,7 @@ export const kinds = [
   "Destaque",
   "Nuvem",
   "Caneta",
+  measurementKind,
 ];
 export const statuses = ["Aberto", "Respondido", "Verificado"];
 const legacyMagic = "REVISA01";
@@ -42,7 +44,8 @@ export const calloutTextLimit = 250;
 
 export function defaultStyle(kind) {
   const color =
-    kind === "Destaque" ? "#ffc000" : kind === "Nota" ? "#a72e1b" : "#c53418";
+    kind === "Destaque" ? "#ffc000" : kind === "Nota" ? "#a72e1b" :
+      kind === measurementKind ? "#175a69" : "#c53418";
   return { color, width: 2.1, opacity: kind === "Destaque" ? 0.32 : 1 };
 }
 
@@ -163,6 +166,9 @@ export function validateReview(review) {
     findingIds.add(finding.id);
   }
 
+  const calibrations = review.measurementCalibrations === undefined ? [] : review.measurementCalibrations;
+  if (!validCalibrations(calibrations)) throw Error("Calibração de distância inválida na revisão.");
+  const calibrationById = new Map(calibrations.map((calibration) => [calibration.id, calibration]));
   const markIds = new Set();
   for (const mark of review.marks) {
     if (
@@ -210,6 +216,8 @@ export function validateReview(review) {
       (mark.kind !== "Destaque" || !validTextAnchor(mark.textAnchor))
     )
       throw Error("Destaque de texto inválido na marca " + mark.id + ".");
+    if (!validMeasuredMark(mark, calibrationById.get(mark.measurement?.calibrationId)))
+      throw Error("Calibração ou comprimento inválido na marca " + mark.id + ".");
     markIds.add(mark.id);
   }
 }
@@ -239,7 +247,7 @@ export function pack(pdf, review) {
     review.marks.some(({ author, createdAt }) => author !== undefined || createdAt !== undefined);
   const needsVersion6 = review.findings.some(({ events, replyHistory }) =>
     replyHistory || events?.some(({ evidence }) => evidence));
-  const needsVersion7 = review.lastCustomFieldId !== undefined;
+  const needsVersion7 = review.lastCustomFieldId !== undefined || review.measurementCalibrations !== undefined;
   const version = needsVersion7 ? extendedMagic : needsVersion6 ? evidenceMagic : hasAuthorship ? authorshipMagic :
     review.findings.some(({ references }) => references?.length)
     ? referenceMagic
@@ -379,6 +387,19 @@ function traceMark(ctx, mark, points, unit, width, height) {
     case "Seta":
       traceArrow(ctx, x, y, ex, ey, unit);
       break;
+    case measurementKind: {
+      ctx.moveTo(x, y);
+      ctx.lineTo(ex, ey);
+      const length = Math.hypot(ex - x, ey - y);
+      if (!length) break;
+      const dx = (ey - y) / length * 5 * unit;
+      const dy = (x - ex) / length * 5 * unit;
+      for (const [px, py] of [[x, y], [ex, ey]]) {
+        ctx.moveTo(px - dx, py - dy);
+        ctx.lineTo(px + dx, py + dy);
+      }
+      break;
+    }
     case "Chamada": {
       const [, [left, top], [right, bottom]] = points;
       traceCalloutArrow(ctx, points, unit);
@@ -397,19 +418,25 @@ function markLayout(ctx, mark, width, height, showLabel = true) {
   const points = mark.points.map(([x, y]) => [x * width, y * height]);
   const textUnit = Math.min(width, height) / 680;
   const unit = Math.max(0.65, textUnit);
-  if (!showLabel || (mark.findingId === null && mark.kind !== "Nota"))
+  const isMeasurement = mark.kind === measurementKind;
+  if (isMeasurement ? !mark.measurement : !showLabel || (mark.findingId === null && mark.kind !== "Nota"))
     return { points, unit, textUnit };
   const isCallout = mark.kind === "Chamada";
-  const [x, y] = isCallout ? points[1] : points[0];
+  const [x, y] = isMeasurement
+    ? [(points[0][0] + points[1][0]) / 2, (points[0][1] + points[1][1]) / 2]
+    : isCallout ? points[1] : points[0];
   ctx.font = "bold " + 11 * unit + "px sans-serif";
-  const text = mark.findingId === null ? "Nota" : ref(mark.findingId);
-  const w = ctx.measureText(text).width + 8 * unit;
+  const text = isMeasurement
+    ? (showLabel && mark.findingId !== null ? ref(mark.findingId) + " · " : "") + formatMeasurement(mark.measurement)
+    : mark.findingId === null ? "Nota" : ref(mark.findingId);
+  const w = isMeasurement ? Math.min(width, ctx.measureText(text).width + 8 * unit)
+    : ctx.measureText(text).width + 8 * unit;
   const h = 17 * unit;
   const bottom = isCallout ? points[2][1] : y;
   const badgeY = !isCallout || y >= h ? y - h : bottom + h <= height ? bottom : y;
   const label = {
     text,
-    x: Math.max(0, Math.min(x, width - w)),
+    x: Math.max(0, Math.min(isMeasurement ? x - w / 2 : x, width - w)),
     y: Math.max(0, Math.min(badgeY, height - h)),
     width: w,
     height: h,
@@ -434,7 +461,7 @@ export function paintedMarkBounds(ctx, mark, width, height) {
     bottom = Math.max(bottom, y);
   }
   const arrow = mark.kind === "Seta" || mark.kind === "Chamada";
-  const padding = unit * (style.width / 2 + (arrow ? 12 : mark.kind === "Nuvem" ? 6 : 0));
+  const padding = unit * (style.width / 2 + (arrow ? 12 : mark.kind === "Nuvem" || mark.kind === measurementKind ? 6 : 0));
   return {
     left: Math.min(left - padding, label?.x ?? left),
     top: Math.min(top - padding, label?.y ?? top),
@@ -465,7 +492,7 @@ export function paint(ctx, mark, width, height, { showLabel = true } = {}) {
   }
   if (label) {
     const badgeOpacity = mark.kind === "Nota" ? style.opacity : 1;
-    const badgeColor = mark.kind === "Nota" ? style.color : "#a72e1b";
+    const badgeColor = mark.kind === "Nota" || mark.kind === measurementKind ? style.color : "#a72e1b";
     ctx.globalAlpha = badgeOpacity;
     ctx.fillStyle = badgeColor;
     ctx.fillRect(label.x, label.y, label.width, label.height);
@@ -477,7 +504,9 @@ export function paint(ctx, mark, width, height, { showLabel = true } = {}) {
       luminance * badgeOpacity + 255 * (1 - badgeOpacity) > 150
         ? "#28251f"
         : "white";
-    ctx.fillText(label.text, label.x + 4 * unit, label.y + 12 * unit);
+    if (mark.kind === measurementKind) {
+      ctx.fillText(label.text, label.x + 4 * unit, label.y + 12 * unit, Math.max(1, label.width - 8 * unit));
+    } else ctx.fillText(label.text, label.x + 4 * unit, label.y + 12 * unit);
   }
   ctx.restore();
 }

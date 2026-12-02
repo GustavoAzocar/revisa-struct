@@ -1,5 +1,5 @@
-export function snapshotReview({ findings, marks, customFields }) {
-  return structuredClone({ findings, marks, customFields });
+export function snapshotReview({ findings, marks, customFields, measurementCalibrations }) {
+  return structuredClone({ findings, marks, customFields, measurementCalibrations });
 }
 
 export function createReviewHistory(limit = 50, { recovered = false } = {}) {

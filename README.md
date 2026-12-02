@@ -84,6 +84,10 @@ Revisões que usam campos personalizados gravam em `REVISA07`. Cada definição 
 
 Para comentar texto, selecione o trecho no modo **Ler** e clique em **Comentar seleção de texto**. Em páginas digitalizadas, a ferramenta **Destaque** continua disponível para marcar uma região.
 
+Na ferramenta **Distância**, clique em **Calibrar folha** e arraste entre os extremos de uma cota conhecida. Informe a distância real, a unidade e, se desejar, a referência usada. Escolha a unidade e as casas decimais da medição e arraste o segmento na folha. A medição pode ser livre ou vinculada a um apontamento. Para ajustar o segmento, mova suas alças no modo **Selecionar**.
+
+Cada medição guarda a calibração usada na criação. Ao recalibrar, a nova escala vale para as próximas medições da folha. A devolutiva registra o valor, a unidade, a precisão e a origem da escala. Para reutilizar a aparência, guarde um estilo na biblioteca. Revisões com calibrações usam `REVISA07`.
+
 ## Desenvolvimento
 
 Use Node 22.13+ e npm. Execute `npm ci`, `npm run check` e `npm run build`. Para usar no navegador, execute `npm run dev`. A versão desktop utiliza Tauri 2. Com os pré-requisitos do Tauri instalados, execute `npm run desktop:dev` ou `npm run desktop:build`.
