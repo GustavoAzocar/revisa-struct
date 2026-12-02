@@ -2,6 +2,7 @@ import { validTextAnchor } from "./text-anchor.js";
 import { wrapCalloutText } from "./callout.js";
 import { validReference } from "./finding-references.js";
 import { validAttribution, validConversationReply, validIntervention, validUtcDate } from "./authorship.js";
+import { customFieldDefinitions, validCustomFieldValues } from "./custom-fields.js";
 
 export const kinds = [
   "Nota",
@@ -19,6 +20,7 @@ const textMagic = "REVISA03";
 const referenceMagic = "REVISA04";
 const authorshipMagic = "REVISA05";
 const evidenceMagic = "REVISA06";
+const extendedMagic = "REVISA07";
 const magicLength = modelMagic.length;
 const headerSize = 12;
 const encode = new TextEncoder();
@@ -126,6 +128,7 @@ export function validateReview(review) {
   if (!validCounter(review.lastFindingId) || !validCounter(review.lastMarkId))
     throw Error("Numeração da revisão inválida.");
 
+  const definitions = customFieldDefinitions(review.customFields, review.lastCustomFieldId);
   const findingIds = new Set();
   for (const finding of review.findings) {
     if (
@@ -155,6 +158,8 @@ export function validateReview(review) {
         (!Array.isArray(finding.references) || !finding.references.every((reference) => validReference(reference)))) {
       throw Error("Referência interna inválida no apontamento " + ref(finding.id) + ".");
     }
+    if (!validCustomFieldValues(finding.fieldValues, definitions))
+      throw Error("Valor de campo personalizado inválido no apontamento " + ref(finding.id) + ".");
     findingIds.add(finding.id);
   }
 
@@ -234,7 +239,8 @@ export function pack(pdf, review) {
     review.marks.some(({ author, createdAt }) => author !== undefined || createdAt !== undefined);
   const needsVersion6 = review.findings.some(({ events, replyHistory }) =>
     replyHistory || events?.some(({ evidence }) => evidence));
-  const version = needsVersion6 ? evidenceMagic : hasAuthorship ? authorshipMagic :
+  const needsVersion7 = review.lastCustomFieldId !== undefined;
+  const version = needsVersion7 ? extendedMagic : needsVersion6 ? evidenceMagic : hasAuthorship ? authorshipMagic :
     review.findings.some(({ references }) => references?.length)
     ? referenceMagic
     : review.marks.some(({ textAnchor }) => textAnchor) ? textMagic : modelMagic;
@@ -248,7 +254,7 @@ export function pack(pdf, review) {
 export function unpack(bytes) {
   if (bytes.length < headerSize) throw Error("Revisão incompleta.");
   const version = String.fromCharCode(...bytes.subarray(0, magicLength));
-  if (![legacyMagic, modelMagic, textMagic, referenceMagic, authorshipMagic, evidenceMagic].includes(version))
+  if (![legacyMagic, modelMagic, textMagic, referenceMagic, authorshipMagic, evidenceMagic, extendedMagic].includes(version))
     throw Error("Versão de arquivo .revisa desconhecida.");
   const header = new DataView(bytes.buffer, bytes.byteOffset, headerSize);
   const end = headerSize + header.getUint32(magicLength);
