@@ -23,6 +23,7 @@ import { linkedViewportPose, linkedViewportScale } from "./linked-viewports.js";
 import { identifyComparedPdf } from "./comparison-evidence.js";
 import { connectComparisonEvidence } from "./comparison-evidence-panel.js";
 import { filterFindings, findingAuthors, findingLocation, primaryFindingLocation } from "./finding-list.js";
+import { connectCustomFields } from "./custom-fields-panel.js";
 import { connectReferencePanel } from "./reference-panel.js";
 import {
   adjustedPoints,
@@ -274,6 +275,25 @@ function changed() {
 function remember(state = snapshotReview(review)) {
   history.record(state);
 }
+const customFields = connectCustomFields({
+  readReview: () => review,
+  commitDefinitions(change) {
+    finishField();
+    remember();
+    Object.assign(review, change);
+    changed();
+    selectFinding(review.findings.find(({ id }) => id === selected), selectedMark() ?? undefined);
+  },
+  commitValue(finding, change) {
+    finishField();
+    remember();
+    Object.assign(finding, change);
+    changed();
+    list();
+  },
+  filterChanged: list,
+  message,
+});
 function primaryMark(finding) {
   return review.marks.find(
     (mark) => mark.findingId === finding.id && mark.page === finding.page,
@@ -389,6 +409,7 @@ function selectFinding(finding, mark = finding && primaryMark(finding)) {
     $("send-reply").disabled = !$("reply").value.trim();
     refreshFindingConversation(finding);
   } else updateVerification(null);
+  customFields.renderEditor(finding);
   refreshFindingMarks();
   references.setFinding(finding);
   list();
@@ -403,12 +424,14 @@ function readFindingFilters() {
     page: page.value ? page.valueAsNumber : null,
     status: status === "Todas" ? null : status,
     sort: $("finding-sort").value,
+    ...customFields.filters(),
   };
 }
 
-function resetFindingFilters() {
+function resetFindingFilters(reload = false) {
   for (const id of ["finding-search", "finding-page", "finding-author"]) $(id).value = "";
   $("filter").value = "Todas";
+  customFields.resetFilters(reload);
 }
 
 function refreshFindingAuthors() {
@@ -461,6 +484,7 @@ function applyFindingFocus() {
 
 function list() {
   const focused = document.activeElement?.closest("#list [data-finding-id]")?.dataset.findingId;
+  const columnOffset = $("list").querySelector(".custom-column-scroll")?.scrollLeft ?? 0;
   refreshFindingAuthors();
   const filters = readFindingFilters();
   const findings = filterFindings(review.findings, review.marks, filters);
@@ -468,7 +492,8 @@ function list() {
   const noun = total === 1 ? "apontamento" : "apontamentos";
   $("finding-count").textContent = findings.length + " de " + total + " " + noun;
   $("clear-finding-filters").disabled = !(
-    filters.query || filters.author !== null || filters.page !== null || filters.status !== null
+    filters.query || filters.author !== null || filters.page !== null || filters.status !== null ||
+    filters.customFilters.length
   );
   $("list").replaceChildren();
   $("undo").disabled = !history.canUndo;
@@ -480,7 +505,7 @@ function list() {
       : "Nenhum apontamento nesta revisão.";
     $("list").append(p);
   }
-  for (const finding of findings) {
+  customFields.renderFindings($("list"), findings, (finding) => {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.findingId = String(finding.id);
@@ -500,8 +525,10 @@ function list() {
         $("comment").focus();
       }
     };
-    $("list").append(b);
-  }
+    return b;
+  });
+  const columns = $("list").querySelector(".custom-column-scroll");
+  if (columns) columns.scrollLeft = columnOffset;
   if (focused !== undefined)
     ($("list").querySelector(`[data-finding-id="${focused}"]`) ?? $("finding-search")).focus({ preventScroll: true });
 }
@@ -733,7 +760,7 @@ async function load(input) {
   replyDrafts.clear();
   findingFocus = null;
   cancelPointer();
-  resetFindingFilters();
+  resetFindingFilters(true);
   $("finding-page").max = doc.numPages;
   $("mark-target").value = "new";
   setTool("Ler");
@@ -972,10 +999,12 @@ function applyGroupChange(state, markId, findingId, notice) {
   message(notice);
 }
 
-function describeFinding({ id, author, status, comment, reply }) {
+function describeFinding({ id, author, status, comment, reply, fieldValues }) {
+  const values = (review.customFields ?? []).flatMap((field) => fieldValues?.[field.id]
+    ? ["\n" + field.label + " · " + fieldValues[field.id]] : []);
   return ref(id) + " · " + status + (author ? " · " + author : "") +
     (comment ? "\nComentário: " + comment : "") +
-    (reply ? "\nResposta: " + reply : "");
+    (reply ? "\nResposta: " + reply : "") + values.join("");
 }
 
 $("group-target").onchange = () => {

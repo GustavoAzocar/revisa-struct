@@ -1,6 +1,7 @@
 export const customFieldTypes = { text: "Texto", choice: "Seleção de opções", date: "Data" };
 export const customFieldLabelLimit = 80;
 export const customFieldTextLimit = 500;
+const sortLabels = new Intl.Collator("pt-BR");
 const folded = (value) => value.normalize("NFKD").replace(/\p{M}+/gu, "").toLocaleLowerCase("pt-BR");
 const validLabel = (value) => typeof value === "string" &&
   value.length > 0 && value.length <= customFieldLabelLimit && value.trim() === value;
@@ -59,7 +60,7 @@ export function saveCustomField(review, { id, label, type, options, visible = tr
   const previous = fields.find((field) => field.id === id);
   if (id !== undefined && (!previous || previous.type !== type))
     throw Error("Escolha um campo existente com o mesmo tipo.");
-  const nextLabel = label.trim();
+  const nextLabel = typeof label === "string" ? label.trim() : "";
   if (!validLabel(nextLabel)) throw Error("Informe um nome de até 80 caracteres.");
   if (fields.some((field) => field !== previous && folded(field.label) === folded(nextLabel)))
     throw Error("Escolha um nome que ainda não foi usado.");
@@ -68,6 +69,8 @@ export function saveCustomField(review, { id, label, type, options, visible = tr
     throw Error("A revisão atingiu o limite de numeração de campos.");
   const field = { id: previous?.id ?? lastCustomFieldId, label: nextLabel, type, visible };
   if (type === "choice") {
+    if (!Array.isArray(options) || !options.every((option) => typeof option === "string"))
+      throw Error("Informe as opções do campo.");
     field.options = options.map((option) => option.trim()).filter(Boolean);
     if (!field.options.length || !field.options.every(validLabel) || !uniqueLabels(field.options))
       throw Error("Informe opções distintas, com até 80 caracteres cada.");
@@ -76,12 +79,17 @@ export function saveCustomField(review, { id, label, type, options, visible = tr
       return value && !field.options.includes(value);
     })) throw Error("Há uma opção em uso. Altere seu valor nos apontamentos antes de retirá-la.");
   }
+  if (previous && field.label === previous.label && field.visible === previous.visible &&
+      field.options?.length === previous.options?.length &&
+      (!field.options || field.options.every((option, index) => option === previous.options[index])))
+    return null;
   const customFields = previous ? fields.map((item) => item === previous ? field : item) : [...fields, field];
   customFieldDefinitions(customFields, lastCustomFieldId);
   return { customFields, lastCustomFieldId };
 }
 
 export function moveCustomField(review, id, shift) {
+  if (!Number.isSafeInteger(shift)) return null;
   const fields = review.customFields ?? [];
   const from = fields.findIndex((field) => field.id === id);
   const to = from + shift;
@@ -116,4 +124,20 @@ export function changeFieldValue(finding, field, input) {
   if (value) fieldValues[field.id] = value;
   else delete fieldValues[field.id];
   return { fieldValues: Object.keys(fieldValues).length ? fieldValues : undefined };
+}
+
+export function matchesFieldFilters(finding, filters) {
+  return filters.every(({ field, value }) => {
+    const stored = finding.fieldValues?.[field.id] ?? "";
+    return field.type === "text" ? folded(stored).includes(folded(value)) : stored === value;
+  });
+}
+
+export function compareFieldValues(first, second, field) {
+  const left = first.fieldValues?.[field.id];
+  const right = second.fieldValues?.[field.id];
+  if (left === right) return 0;
+  if (!left || !right) return left ? -1 : 1;
+  if (field.type === "choice") return field.options.indexOf(left) - field.options.indexOf(right);
+  return sortLabels.compare(left, right);
 }
